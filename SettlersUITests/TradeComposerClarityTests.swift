@@ -57,8 +57,10 @@ final class TradeComposerClarityTests: XCTestCase {
         for id in ["trade.bank.give.grain", "trade.bank.give.remove.grain", "trade.bank.get.ore", "trade.bank.get.remove.ore"] {
             let control = app.buttons[id]
             XCTAssertTrue(control.isHittable && app.frame.contains(control.frame))
-            XCTAssertGreaterThanOrEqual(control.frame.width, 44)
-            XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+            // XCTest reports a 44 pt SwiftUI frame as 43.9999847 on the 2× iPhone.
+            let tolerance: CGFloat = 0.001
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44 - tolerance)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44 - tolerance)
         }
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Funded bank draft — give 2 Grain, receive 1 Ore"
