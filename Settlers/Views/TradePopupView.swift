@@ -273,7 +273,8 @@ public struct TradePopupView: View {
 
     private var draftFeedback: TradeDraftFeedback {
         TradeDraftFeedback(give: give, receive: want, mode: mode == .bank ? .bank : .players,
-                           player: viewModel.humanPlayer, state: viewModel.state, recipientName: recipientName)
+                           player: viewModel.humanPlayer, state: viewModel.state,
+                           recipients: viewModel.tradeRecipients(for: recipient), recipientName: recipientName)
     }
 
     /// Both trade modes edit the same two local-perspective piles. Bank changes

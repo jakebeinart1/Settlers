@@ -10,7 +10,12 @@ struct TradeDraftFeedback {
     let mode: Trading.DraftMode
     let player: PlayerID
     let state: GameState
+    let recipients: [PlayerID]
     var recipientName: String?
+
+    private var requestUnavailable: Bool {
+        !isBank && !give.isEmpty && !receive.isEmpty && Trading.fundedRecipients(for: receive, among: recipients, in: state).isEmpty
+    }
 
     var isBank: Bool { if case .bank = mode { true } else { false } }
     var isPlayersTurn: Bool { state.phase.isMainTurn(of: player.index) }
@@ -23,11 +28,11 @@ struct TradeDraftFeedback {
         guard isPlayersTurn, !give.isEmpty, !receive.isEmpty,
               give.values.allSatisfy({ $0 > 0 }), receive.values.allSatisfy({ $0 > 0 }),
               structuralProblem == nil, missingHolding == nil else { return false }
-        return !isBank || bankProblem == nil
+        return isBank ? bankProblem == nil : !requestUnavailable
     }
 
     var hasProblem: Bool {
-        !isPlayersTurn || structuralProblem != nil || missingHolding != nil
+        !isPlayersTurn || structuralProblem != nil || missingHolding != nil || requestUnavailable
             || (isBank && missingStock != nil) || (isBank && unspentCredit < 0)
     }
 
@@ -88,10 +93,14 @@ struct TradeDraftFeedback {
 
     private var playerMessage: String {
         if give.isEmpty { return "Tap a square to choose what you give. Your remaining cards appear below each resource." }
-        if receive.isEmpty { return "Choose what you receive. Players can exchange any quantities." }
+        if receive.isEmpty { return "Choose the cards you want in return." }
+        if requestUnavailable {
+            return recipientName.map { "\($0) can’t fill this offer. Change your request or choose another player." }
+                ?? "No AI player can fill this offer. Change the cards you’re requesting."
+        }
         let terms = "Offer \(cards(giveTotal)) for \(cards(receiveTotal))."
         if let recipientName { return "\(terms) \(recipientName) can accept or decline." }
-        return "\(terms) Each bot decides whether to accept."
+        return "\(terms) AI players who can fill it will decide whether to accept."
     }
 
     private var bankMessage: String {

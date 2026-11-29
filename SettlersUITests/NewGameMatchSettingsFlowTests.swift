@@ -6,6 +6,26 @@ import XCTest
 final class NewGameMatchSettingsFlowTests: XCTestCase {
     /// CGRect may report a 44pt target as 43.99999999999994 after conversion.
     private static let framePrecision: CGFloat = 0.001
+
+    func testMixedTableOffersStartOnAndCanBeTurnedOff() {
+        let app = launch(scrollToBottom: false)
+        let guest = app.buttons["new-game.seat-kind.1.human"]
+        XCTAssertTrue(guest.waitForExistence(timeout: 5))
+        guest.tap()
+        let on = app.buttons["new-game.ai-trade-offers.on"]
+        let off = app.buttons["new-game.ai-trade-offers.off"]
+        reveal(on, in: app)
+        XCTAssertTrue(on.isSelected)
+        off.tap()
+        XCTAssertTrue(off.isSelected)
+        app.buttons["About AI Trade Offers"].tap()
+        let help = app.otherElements["new-game.help.aiTradeOffers"]
+        XCTAssertTrue(help.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "can still accept or decline")
+        ).firstMatch.waitForExistence(timeout: 3))
+        retain("Mixed table – computer offers off, replies allowed", app: app)
+    }
+
     func testSettingsSelectorsShareWiderAlignedColumns() {
         let app = launch()
         let choices = [app.buttons["new-game.mode.classic"], app.buttons["new-game.rules.standard"],

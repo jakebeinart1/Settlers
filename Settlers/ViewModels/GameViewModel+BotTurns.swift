@@ -129,9 +129,12 @@ extension GameViewModel {
 
     private func prepareBotStep() async throws -> PreparedBotStep? {
         let snapshot = session
+        let allowsOffers = checkpointDocument?.activeMatch?.setup.allowsAITradeOffers ?? true
         return try await Task.detached(priority: .userInitiated) {
             var candidate = snapshot
-            guard let (seat, move) = candidate.decideNext() else { return nil as PreparedBotStep? }
+            guard let (seat, move) = candidate.decideNext(allowTradeProposals: allowsOffers) else {
+                return nil as PreparedBotStep?
+            }
             let step = try candidate.commit(seat: seat, move: move)
             return PreparedBotStep(session: candidate, step: step)
         }.value

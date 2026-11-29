@@ -9,6 +9,7 @@ struct OnlineMatchBoard: View {
     let leave: () -> Void
     @State private var coordinator = BoardDecisionCoordinator()
     @State private var editor: OnlineMoveEditor?
+    @State private var showsTradeRejection = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var state: GameState { gameplay.boardPresentationState }
@@ -32,11 +33,17 @@ struct OnlineMatchBoard: View {
         }
         .onChange(of: position.revision, initial: true) { _, _ in coordinator.reconcile(with: context) }
         .onChange(of: ownAction?.id) { _, _ in editor = nil }
-        .sheet(item: $editor) { selection in
-            OnlineMoveEditorView(editor: selection, gameplay: gameplay, position: position,
-                                 name: name, onClose: { editor = nil },
-                                 onSubmit: { move in editor = nil; submit(move) })
-        }
+        .sheet(item: $editor, onDismiss: { showsTradeRejection = false }, content: { selection in
+            OnlineMoveEditorView(editor: selection, gameplay: gameplay,
+                                 name: name, onClose: { editor = nil }, onSubmit: submitFromEditor)
+                .disabled(model.isWorking)
+                .interactiveDismissDisabled(model.isWorking)
+                .alert("Trade unavailable", isPresented: $showsTradeRejection) {
+                    Button("Edit offer") {}
+                } message: {
+                    Text(OnlineError.recipientCannotSupply.localizedDescription)
+                }
+        })
     }
 
     private var board: some View {
@@ -190,6 +197,25 @@ struct OnlineMatchBoard: View {
     private func submit(_ move: GameMove) {
         guard canAct else { return }
         Task { await model.submit(move, in: position) }
+    }
+
+    private func submitFromEditor(_ move: GameMove) {
+        guard canAct else { return }
+        guard case .proposeTrade = move else {
+            editor = nil
+            submit(move)
+            return
+        }
+        Task {
+            await model.submit(move, in: position)
+            if case .rejected(400, .recipientCannotSupply) = model.lastRequestError,
+               editor == .trade {
+                model.message = nil
+                showsTradeRejection = true
+            } else {
+                editor = nil
+            }
+        }
     }
 
     private func name(_ player: PlayerID) -> String { seat(player)?.name ?? "Seat \(player.index + 1)" }

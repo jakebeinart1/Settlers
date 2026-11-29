@@ -100,6 +100,24 @@ struct HumanTradeOfferIntegrationTests {
         #expect(model.checkpointDocument?.humanTradePolicies == nil, "an unseen decline is not a human preference")
     }
 
+    @Test func localOffersRequireTheSelectedPersonOrAnIndividualBotToHoldEveryRequestedCard() throws {
+        let fixture = try CheckpointModelFixture()
+        let model = try installPosition(in: fixture)
+        let recipient = PlayerID(index: 2)
+        var state = model.state
+        state.phase = .mainTurn(playerIndex: human.index)
+        model.replaceStateForTesting(state, humanSeats: [human, recipient])
+        let before = model.session.checkpoint
+        // A CPU has ore, but the person does not. The person has grain, but no CPU does.
+        for (target, want): (PlayerID?, Resource) in [(recipient, .ore), (nil, .grain)] {
+            let offer = TradeOffer(from: human, recipient: target, give: [.lumber: 1], want: [want: 1])
+            #expect(throws: MoveError.invalidTradeTarget) { try model.commitHumanMove(.proposeTrade(offer)) }
+        }
+        #expect(model.session.checkpoint == before)
+        #expect(!model.needsLocalHandoff)
+        #expect(model.owedTradeResponseSeat == nil)
+    }
+
     @Test(arguments: [false, true])
     func namedOfferSurvivesBothHandoffsAndColdResume(accept: Bool) throws {
         let fixture = try CheckpointModelFixture()
@@ -109,7 +127,7 @@ struct HumanTradeOfferIntegrationTests {
         state.phase = .mainTurn(playerIndex: human.index)
         original.replaceStateForTesting(state, humanSeats: [human, recipient])
         let proposal = TradeOffer(from: human, recipient: recipient, give: [.lumber: 1],
-                                  want: accept ? [.grain: 1] : [.ore: 1])
+                                  want: [.grain: 1])
         try original.commitHumanMove(.proposeTrade(proposal))
         #expect(original.needsLocalHandoff)
         #expect(original.owedTradeResponseSeat == recipient)

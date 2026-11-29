@@ -70,7 +70,7 @@ enum OnlineClientError: LocalizedError {
         case .unexpectedResponse: "Empires received an unexpected reply."
         case .accountEnrollmentRequired: "Online accounts are issued privately. Ask the server operator for a recovery key."
         case .secureStorage: "Empires could not access its secure storage."
-        case .rejected(400, .some(.bankStockUnavailable)): OnlineError.bankStockUnavailable.errorDescription
+        case .rejected(400, let error?): error.errorDescription
         case .rejected(401, _): "That recovery key or session is no longer valid."
         case .rejected(403, _): "You do not have access to that game or action."
         case .rejected(404, _): "That room or game is unavailable."

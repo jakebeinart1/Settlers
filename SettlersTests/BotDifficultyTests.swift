@@ -33,17 +33,21 @@ import CatanAI
         """
         let setup = try JSONDecoder().decode(MatchSetup.self, from: Data(legacy.utf8))
         #expect(setup.difficulty == .classic, "an older save must not silently gain stronger bots")
+        #expect(setup.allowsAITradeOffers)
     }
 
     /// And the chosen tier has to survive the round trip, or a resumed match
     /// quietly changes difficulty at the first relaunch.
     @Test func theChosenTierSurvivesASaveAndReload() throws {
         var setup = MatchSetup.default(preferredName: "Jake", preferredCivilization: .medieval)
+        #expect(setup.allowsAITradeOffers)
+        setup.allowsAITradeOffers = false
         setup.difficulty = .expert
         let reloaded = try JSONDecoder().decode(
             MatchSetup.self, from: try JSONEncoder().encode(setup)
         )
         #expect(reloaded.difficulty == .expert)
+        #expect(!reloaded.allowsAITradeOffers)
     }
 
     /// Difficulty selects the brain; it must not touch the opponent's
@@ -224,7 +228,22 @@ import CatanAI
         #expect(restored.session.checkpoint == checkpoint, "reconstructing presentation must be idempotent")
     }
 
-    private func makeTradeModel(_ fixture: CheckpointModelFixture, tier: BotDifficulty) throws -> GameViewModel {
+    @Test(arguments: [false, true])
+    func cpuCanDeclineOrAcceptOnAMixedTableWithOffersOff(generous: Bool) throws {
+        let fixture = try CheckpointModelFixture()
+        let model = try makeTradeModel(fixture, tier: .expert, mixedWithOffersOff: true)
+        let proposer = PlayerID(index: 0)
+        #expect(model.claimLocalDevice(for: proposer))
+        try model.commitHumanMove(.proposeTrade(makeOffer(generous: generous)))
+        let decisions = try #require(model.pendingTradeConfirmation?.decisions ?? model.lastTradeOutcome?.decisions)
+        #expect(decisions.map(\.bot) == [PlayerID(index: 1)])
+        #expect(decisions.first?.accepted == generous)
+        #expect(model.owedTradeResponseSeat == nil && !model.needsLocalHandoff)
+        #expect(fixture.makeModel().checkpointDocument?.activeMatch?.setup.allowsAITradeOffers == false)
+    }
+
+    private func makeTradeModel(_ fixture: CheckpointModelFixture, tier: BotDifficulty,
+                                mixedWithOffersOff: Bool = false) throws -> GameViewModel {
         let model = fixture.makeModel()
         var state = GameSetup.newGame(board: BoardGenerator.standard(), seed: 33, playerCount: 3)
         state.phase = .mainTurn(playerIndex: 0)
@@ -232,9 +251,11 @@ import CatanAI
         state.players[1].resources = [.brick: 2]
         state.bank[.grain] = 13
         state.bank[.brick] = 17
-        model.replaceStateForTesting(state, humanSeat: PlayerID(index: 0))
+        let humans: Set<PlayerID> = mixedWithOffersOff ? [PlayerID(index: 0), PlayerID(index: 2)] : [PlayerID(index: 0)]
+        model.replaceStateForTesting(state, humanSeats: humans)
         var setup = try #require(model.checkpointDocument?.activeMatch?.setup)
         setup.difficulty = tier
+        setup.allowsAITradeOffers = !mixedWithOffersOff
         let session = GameViewModel.makeSession(
             state: state, opponentProfiles: model.opponentProfiles, difficulty: tier, ghosts: .shared
         )
@@ -256,10 +277,8 @@ import CatanAI
         var rng = session.policyRNG
         for seat in session.policies.keys.sorted() {
             let policy = try #require(session.policies[seat])
-            var legal: [GameMove] = [.respondToTrade(offerID: offer.id, accept: false)]
-            if Trading.bothSidesCanHonour(offer, responder: seat, state: session.state) {
-                legal.insert(.respondToTrade(offerID: offer.id, accept: true), at: 0)
-            }
+            guard Trading.bothSidesCanHonour(offer, responder: seat, state: session.state) else { continue }
+            let legal: [GameMove] = [true, false].map { .respondToTrade(offerID: offer.id, accept: $0) }
             let observation = GameObservation(seat: seat, state: session.state, legalMoves: legal)
             let move: GameMove
             if let aware = policy as? any LedgerAwarePolicy {
@@ -277,6 +296,6 @@ import CatanAI
     ) throws {
         try #require(answers[PlayerID(index: 1)] == (generous || tier == .classic),
                      "fixture must distinguish Expert from Classic on the two-brick offer")
-        try #require(answers[PlayerID(index: 2)] == false, "an empty-handed bot cannot accept")
+        try #require(answers[PlayerID(index: 2)] == nil, "an empty-handed bot does not receive the offer")
     }
 }

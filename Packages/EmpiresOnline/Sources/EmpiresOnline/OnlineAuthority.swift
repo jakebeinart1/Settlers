@@ -187,6 +187,8 @@ extension StoredOnlineRoom {
             try gameplay.apply(command.move, by: seat)
         } catch OnlineGameplayError.bankStockUnavailable {
             throw OnlineError.bankStockUnavailable
+        } catch OnlineGameplayError.recipientCannotSupply {
+            throw OnlineError.recipientCannotSupply
         } catch is OnlineGameplayError {
             throw OnlineError.invalidRequest
         }

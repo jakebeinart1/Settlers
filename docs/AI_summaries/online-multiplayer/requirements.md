@@ -21,6 +21,11 @@ using a separate server credential and deliver its recovery key privately.
 The local development server can explicitly allow direct loopback signup.
 Room codes only join games for players who already have an account.
 
+The host chooses whether computers may propose trades. New tables default to
+on. The authority sends each AI offer to one seat that can pay its full price.
+With proposals off, computer players still accept or decline offers from
+people. Saved tables from before this setting retain their original behavior.
+
 ## Paces and clocks
 
 **Async.** Required actions wait for the responsible player. A directed trade
@@ -61,6 +66,10 @@ rooms. Membership still controls access. The phone uses private projections
 for drawing and never runs the rules engine on a reconstructed hidden state.
 The viewer receives bank trade availability for their current actions. The
 authority keeps stock counts and validates the complete trade at submission.
+For player trades, the editor uses public hand sizes to rule out impossible
+quantities. The authority checks the specific cards before recording the
+offer or notifying the recipient. An unavailable offer stays editable on the
+proposer’s phone.
 
 ## Turn notifications
 

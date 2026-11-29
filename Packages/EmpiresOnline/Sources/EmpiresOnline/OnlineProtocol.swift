@@ -30,6 +30,7 @@ public enum OnlineResponse: Codable, Sendable {
 
 public enum OnlineError: String, Codable, Sendable, Error, LocalizedError {
     case unauthorized, forbidden, notFound, conflict, invalidRequest, unavailable, bankStockUnavailable
+    case recipientCannotSupply
 
     public var errorDescription: String? {
         switch self {
@@ -40,6 +41,7 @@ public enum OnlineError: String, Codable, Sendable, Error, LocalizedError {
         case .invalidRequest: "That choice is unavailable. Check the current game and try again."
         case .unavailable: "Online play is temporarily unavailable. Try again shortly."
         case .bankStockUnavailable: "The bank cannot supply that many cards. Try requesting fewer cards or a different resource."
+        case .recipientCannotSupply: "That player can’t supply the requested cards. Change the request or choose another player."
         }
     }
 }
@@ -87,12 +89,30 @@ public struct OnlineConfiguration: Codable, Equatable, Sendable {
     /// A slot can be open (nil) or filled with a bot. Human reservations are
     /// server-owned, and the first slot is reserved for the initial host.
     public let aiSeats: [OnlineSeatRole?]
+    // Preserve absence to distinguish a legacy client's request from an explicit Off.
+    private var configuredAIOffers: Bool?
+    public var allowsAITradeOffers: Bool { configuredAIOffers ?? false }
 
-    public init(pace: OnlinePace, mode: GameMode, rules: GameVariant, aiSeats: [OnlineSeatRole?]) {
+    private enum CodingKeys: String, CodingKey {
+        case pace, mode, rules, aiSeats
+        case configuredAIOffers = "allowsAITradeOffers"
+    }
+
+    public init(pace: OnlinePace, mode: GameMode, rules: GameVariant, aiSeats: [OnlineSeatRole?],
+                allowsAITradeOffers: Bool = true) {
         self.pace = pace
         self.mode = mode
         self.rules = rules
         self.aiSeats = aiSeats
+        self.configuredAIOffers = allowsAITradeOffers
+    }
+
+    /// Legacy clients send only the settings they understand. A new table
+    /// uses today's default; editing an existing one preserves its chosen rule.
+    func fillingMissingAITradeOffers(with fallback: Bool) -> Self {
+        var result = self
+        result.configuredAIOffers = configuredAIOffers ?? fallback
+        return result
     }
 }
 

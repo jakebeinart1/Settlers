@@ -91,6 +91,24 @@ struct OnlineGameplayTests {
         #expect(game.view(for: guest).tradeOffer == nil)
     }
 
+    @Test func unfundedRecipientNeverReceivesAnOfferAndAnotherSeatCanAccept() throws {
+        var state = seededState()
+        state.phase = .mainTurn(playerIndex: host.index)
+        deal([.brick: 1], to: host, in: &state)
+        deal([.ore: 1, .grain: 1], to: guest, in: &state)
+        deal([.ore: 2], to: other, in: &state)
+        var game = try restored(state)
+        let unfunded = TradeOffer(from: host, recipient: guest, give: [.brick: 1], want: [.ore: 2])
+        #expect(throws: OnlineGameplayError.recipientCannotSupply) { try game.apply(.proposeTrade(unfunded), by: host) }
+        #expect(game.actors == [host] && game.view(for: guest).tradeOffer == nil)
+        let funded = TradeOffer(from: host, recipient: other, give: [.brick: 1], want: [.ore: 2])
+        try game.apply(.proposeTrade(funded), by: host)
+        try game.apply(.respondToTrade(offerID: funded.id, accept: true), by: other)
+        #expect(game.view(for: host).resources[.ore] == 2)
+        #expect(game.view(for: other).resources[.brick] == 1)
+        #expect(game.view(for: guest).resources == [.ore: 1, .grain: 1])
+    }
+
     @Test func offTurnDiscardsHaveStableScopeAndRejectHostileQuantities() throws {
         var state = seededState()
         state.phase = .discarding(pending: [host, guest])
@@ -160,6 +178,7 @@ struct OnlineGameplayTests {
         var state = seededState()
         state.phase = .mainTurn(playerIndex: host.index)
         deal([.brick: 1], to: host, in: &state)
+        deal([.ore: 1], to: guest, in: &state)
         var session = GameSession(state: state, policies: [:], policySeed: 7)
         for _ in 0...GameSession.actionLimit(in: state) {
             let offer = TradeOffer(from: host, recipient: guest, give: [.brick: 1], want: [.ore: 1])
@@ -182,6 +201,43 @@ struct OnlineGameplayTests {
         return try OnlineGameplay(configuration: configuration, seats: seats)
     }
 
+    @Test func cpuProposesOnlyWhenEnabledAndAddressesOneFundedSeat() throws {
+        var state = seededState()
+        state.phase = .mainTurn(playerIndex: other.index)
+        deal([.brick: 1, .grain: 1, .wool: 3], to: other, in: &state)
+        deal([.lumber: 2], to: guest, in: &state)
+        for setting in [true, false] {
+            var game = try restored(state, allowsAITradeOffers: setting)
+            try game.replaceWithBot(other)
+            game = try reopened(game)
+            try game.advanceBot(for: other)
+            if setting {
+                let offer = try #require(game.view(for: guest).tradeOffer)
+                #expect(offer.from == other && offer.recipient == guest)
+                #expect(game.actors == [guest] && game.view(for: host).tradeOffer == nil)
+                try game.apply(.respondToTrade(offerID: offer.id, accept: false), by: guest)
+                #expect(game.actors == [other])
+            } else {
+                #expect(game.view(for: guest).tradeOffer == nil && game.turnOwner == host)
+            }
+        }
+    }
+
+    @Test func computerAnswersHumanOfferWhenComputerProposalsAreOff() throws {
+        var state = seededState()
+        state.phase = .mainTurn(playerIndex: host.index)
+        deal([.lumber: 2], to: host, in: &state)
+        deal([.brick: 1, .grain: 1, .wool: 3], to: other, in: &state)
+        var game = try restored(state, allowsAITradeOffers: false)
+        try game.replaceWithBot(other)
+        let offer = TradeOffer(from: host, recipient: other, give: [.lumber: 1], want: [.wool: 1])
+        try game.apply(.proposeTrade(offer), by: host)
+        game = try reopened(game)
+        try game.advanceBot(for: other)
+        #expect(game.actors == [host] && game.view(for: host).tradeOffer == nil)
+        #expect(game.view(for: host).resources[.wool] == 1)
+    }
+
     private func seededState(variant: GameVariant = .standard) -> GameState {
         GameSetup.newGame(board: BoardGenerator.standard(), seed: 3, playerCount: 3, variant: variant)
     }
@@ -193,12 +249,12 @@ struct OnlineGameplayTests {
         }
     }
 
-    private func restored(_ state: GameState) throws -> OnlineGameplay {
-        try restored(GameSession(state: state, policies: [:], policySeed: 7))
+    private func restored(_ state: GameState, allowsAITradeOffers: Bool? = nil) throws -> OnlineGameplay {
+        try restored(GameSession(state: state, policies: [:], policySeed: 7), allowsAITradeOffers: allowsAITradeOffers)
     }
 
-    private func restored(_ session: GameSession) throws -> OnlineGameplay {
-        let fixture = CheckpointFixture(checkpoint: session.checkpoint)
+    private func restored(_ session: GameSession, allowsAITradeOffers: Bool? = nil) throws -> OnlineGameplay {
+        let fixture = CheckpointFixture(checkpoint: session.checkpoint, allowsAITradeOffers: allowsAITradeOffers)
         return try JSONDecoder().decode(OnlineGameplay.self, from: JSONEncoder().encode(fixture))
     }
 
@@ -213,4 +269,5 @@ private struct CheckpointFixture: Encodable {
     let roles: [OnlineSeatRole] = [.human, .human, .human]
     let turnGeneration = 0
     let checkpoint: GameSession.Checkpoint
+    let allowsAITradeOffers: Bool?
 }

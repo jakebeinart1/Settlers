@@ -508,7 +508,9 @@ public final class GameViewModel {
         if let message = savedGameAvailability.recoveryMessage { throw SavedGameRecoveryError.blocked(message) }
         var candidate = session
         let step: GameSession.Step
-        if case .respondToTrade(let offerID, true) = move, humanSeats.contains(player) {
+        if case .proposeTrade(let offer) = move {
+            step = try candidate.submitTrade(offer, by: player, to: tradeRecipients(for: offer.recipient))
+        } else if case .respondToTrade(let offerID, true) = move, humanSeats.contains(player) {
             step = try candidate.acceptTrade(offerID: offerID, by: player)
         } else {
             step = try candidate.applyExternal(move, by: player)
@@ -855,60 +857,32 @@ public final class GameViewModel {
         return TradeMessages.response(offer: TradeOffer(id: offerID, from: bot, give: [:], want: [:]), empire: empire, accepted: accepted)
     }
 
-    private func resolveHumanProposedTrade(_ offer: TradeOffer) throws {
-        var decisions: [(bot: PlayerID, accepted: Bool, message: String)] = []
-        var firstAccepter: PlayerID?
-        // Every *other* seat, not `1..<state.players.count` - that range
-        // silently assumed the human always sits in seat 0, which
-        // `startNewGame(randomizeSeat: true)` breaks (`humanPlayer` can be
-        // any of seats 0-3). With the human elsewhere, the old range
-        // evaluated the human's own seat as if it were a bot deciding on
-        // their own proposal (showing the human's own name in the
-        // confirmation banner) and skipped whichever real bot sat in seat
-        // 0 entirely.
-        for bot in state.players.map(\.id) where !humanSeats.contains(bot) {
-            // `TradeHeuristics.evaluate` only judges whether the offer is a
-            // *good deal* for the bot - it has no idea whether the bot
-            // actually holds enough of `offer.want` to go through with it,
-            // so a bot could "accept" cards it doesn't have. Confirming
-            // that (correctly) then failed inside `Trading.respond`'s own
-            // affordability check, but by then the pending-confirmation
-            // banner had already told the human this bot would accept -
-            // intermittent (only bit when the bot happened to be short on
-            // whatever was asked for), and looked like the trade just
-            // silently didn't happen. Checking affordability here, before
-            // ever offering the bot as a candidate, keeps the accepting
-            // bots truthful to what `confirmPendingTrade()` can actually
-            // deliver.
-            guard let botPlayer = state.players.first(where: { $0.id == bot }),
-                  offer.want.allSatisfy({ resource, amount in (botPlayer.resources[resource] ?? 0) >= amount }) else {
-                decisions.append((bot, false, tradeResponseMessage(for: bot, offerID: offer.id, accepted: false)))
-                continue
-            }
-            let accepts = policyAcceptsHumanTrade(offer, responder: bot)
-            let message = tradeResponseMessage(for: bot, offerID: offer.id, accepted: accepts)
-            decisions.append((bot, accepts, message))
-            if accepts, firstAccepter == nil {
-                firstAccepter = bot
-            }
+    /// The editor sends an unnamed proposal to CPU seats. A directed offer belongs to its named seat.
+    func tradeRecipients(for recipient: PlayerID?) -> [PlayerID] {
+        if let recipient {
+            return recipient == humanPlayer ? [] : [recipient]
         }
-        if let firstAccepter {
+        return state.players.map(\.id).filter { !humanSeats.contains($0) }
+    }
+
+    private func botAnswers(to offer: TradeOffer) -> [(bot: PlayerID, accepted: Bool, message: String)] {
+        let bots = Trading.fundedRecipients(for: offer.want, among: tradeRecipients(for: nil), in: state)
+        return bots.map { bot in
+            let accepts = Trading.bothSidesCanHonour(offer, responder: bot, state: state)
+                && policyAcceptsHumanTrade(offer, responder: bot)
+            return (bot, accepts, tradeResponseMessage(for: bot, offerID: offer.id, accepted: accepts))
+        }
+    }
+
+    private func resolveHumanProposedTrade(_ offer: TradeOffer) throws {
+        let decisions = botAnswers(to: offer)
+        if let firstAccepter = decisions.first(where: \.accepted)?.bot {
             pendingTradeConfirmation = PendingTradeConfirmation(offerID: offer.id, selectedBot: firstAccepter, decisions: decisions)
             lastTradeOutcome = nil
         } else {
             pendingTradeConfirmation = nil
-            // Withdraw the now-universally-rejected offer on any bot's
-            // behalf, since a bot's own legal `.respondToTrade(accept:
-            // false)` is what actually removes it from
-            // `pendingTradeOffers` - `decisions.first?.bot` rather than the
-            // old hardcoded `PlayerID(index: 1)`, which broke identically to
-            // the loop above whenever the human sat in seat 1
-            // (`randomizeSeat`): `Trading.respond` requires `responder !=
-            // offer.from`, so applying as the human (`== offer.from`) threw,
-            // `try?` swallowed it, and the offer was left stuck in
-            // `pendingTradeOffers` forever.
-            if let anyBot = decisions.first?.bot {
-                try applyLogged(.respondToTrade(offerID: offer.id, accept: false), by: anyBot)
+            if let responder = decisions.first?.bot {
+                try applyLogged(.respondToTrade(offerID: offer.id, accept: false), by: responder)
             }
             lastTradeOutcome = TradeOutcome(decisions: decisions, acceptedBy: nil)
         }
@@ -924,11 +898,7 @@ public final class GameViewModel {
         guard let offer = state.pendingTradeOffers.first(where: {
             $0.recipient == nil && $0.from == humanPlayer
         }) else { return }
-        let decisions = state.players.map(\.id).filter { !humanSeats.contains($0) }.map { bot in
-            let accepts = Trading.bothSidesCanHonour(offer, responder: bot, state: state)
-                && policyAcceptsHumanTrade(offer, responder: bot)
-            return (bot: bot, accepted: accepts, message: tradeResponseMessage(for: bot, offerID: offer.id, accepted: accepts))
-        }
+        let decisions = botAnswers(to: offer)
         if let bot = decisions.first(where: \.accepted)?.bot {
             pendingTradeConfirmation = PendingTradeConfirmation(offerID: offer.id, selectedBot: bot, decisions: decisions)
         }

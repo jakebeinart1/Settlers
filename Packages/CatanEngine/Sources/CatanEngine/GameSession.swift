@@ -457,14 +457,14 @@ public struct GameSession: Sendable {
     /// decide to do until it knows what the bot chose. **Advances `policyRNG`,
     /// so a decision taken must be committed**, or the sequence diverges from
     /// a replay of the same seed.
-    public mutating func decideNext() -> (seat: PlayerID, move: GameMove)? {
-        guard let decision = decideNextDetailed() else { return nil }
+    public mutating func decideNext(allowTradeProposals: Bool = true) -> (seat: PlayerID, move: GameMove)? {
+        guard let decision = decideNextDetailed(allowTradeProposals: allowTradeProposals) else { return nil }
         return (decision.seat, decision.move)
     }
 
     /// Rich form of `decideNext()` for evaluators and trainers.
     /// Advances policy RNG exactly once, like the compact API.
-    public mutating func decideNextDetailed() -> Decision? {
+    public mutating func decideNextDetailed(allowTradeProposals: Bool = true) -> Decision? {
         lastPolicyDecisions = []
         if let queuedTradeResponse {
             lastPolicyDecisions = [queuedTradeResponse]
@@ -475,6 +475,7 @@ public struct GameSession: Sendable {
         // Seat-scoped: the unscoped list is a union in `.discarding`.
         let legal = RulesEngine.legalMoves(for: state, seat: seat).filter {
             guard case .proposeTrade = $0 else { return true }
+            guard allowTradeProposals else { return false }
             let alreadyPendingFromSeat = state.pendingTradeOffers.contains { $0.from == seat }
             let attemptsUsed = state.declinedTradeOffersThisTurn[seat]?.count ?? 0
             return !alreadyPendingFromSeat && attemptsUsed < RulesEngine.maxTradeProposalsPerTurn
@@ -526,6 +527,16 @@ public struct GameSession: Sendable {
     @discardableResult
     public mutating func applyExternal(_ move: GameMove, by seat: PlayerID) throws -> Step {
         try commit(seat: seat, move: move)
+    }
+
+    /// Deliver a new proposal only when someone in its audience can supply the entire request.
+    /// Historical sessions still replay through `applyExternal`, including unfunded offers.
+    public mutating func submitTrade(_ offer: TradeOffer, by seat: PlayerID, to candidates: [PlayerID]) throws -> Step {
+        let recipients = candidates.filter(offer.canRespond)
+        guard !Trading.fundedRecipients(for: offer.want, among: recipients, in: state).isEmpty else {
+            throw MoveError.invalidTradeTarget
+        }
+        return try applyExternal(.proposeTrade(offer), by: seat)
     }
 
     /// Accept a live bot proposal with equal odds for every willing recipient.

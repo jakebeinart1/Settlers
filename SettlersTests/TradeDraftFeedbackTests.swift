@@ -15,6 +15,21 @@ struct TradeDraftFeedbackTests {
         #expect(draft.addStep(.grain) == 1)
     }
 
+    @Test func requestMustFitAWholeHandWithinTheSelectedAudience() {
+        var state = fixture()
+        state.players[1].resources = [.brick: 1]
+        let cpuSeats = [state.players[0].id, state.players[1].id]
+        let draft = TradeDraftFeedback(give: [.grain: 1], receive: [.ore: 1, .brick: 1], mode: .players,
+                                      player: human, state: state, recipients: cpuSeats)
+        #expect(!draft.canSubmit)
+        #expect(draft.hasProblem)
+        #expect(draft.message.contains("No AI player can fill"))
+        let directed = TradeDraftFeedback(give: [.grain: 1], receive: [.ore: 1], mode: .players,
+                                          player: human, state: state, recipients: [cpuSeats[1]], recipientName: "Alex")
+        #expect(!directed.canSubmit)
+        #expect(directed.message.contains("Alex can’t fill"))
+    }
+
     @Test func bankPartialBundleAddsOnlyTheRemainderAndRemovesOnlyThePartialStack() {
         let draft = feedback(give: [.grain: 1], receive: [.ore: 1])
         #expect(!draft.canSubmit)
@@ -42,12 +57,12 @@ struct TradeDraftFeedbackTests {
     @Test func depletedStockAndStaleInventoryNeverEnableSubmission() {
         var state = fixture()
         state.bank[.ore] = 0
-        let depleted = TradeDraftFeedback(give: [.grain: 2], receive: [.ore: 1], mode: .bank, player: human, state: state)
+        let depleted = TradeDraftFeedback(give: [.grain: 2], receive: [.ore: 1], mode: .bank, player: human, state: state, recipients: [PlayerID(index: 0)])
         #expect(!depleted.canSubmit)
         #expect(!depleted.canAdd(.ore, toGive: false))
         #expect(depleted.message.contains("bank has 0 Ore"))
         state.players[human.index].resources[.grain] = 1
-        let stale = TradeDraftFeedback(give: [.grain: 2], receive: [.ore: 1], mode: .players, player: human, state: state)
+        let stale = TradeDraftFeedback(give: [.grain: 2], receive: [.ore: 1], mode: .players, player: human, state: state, recipients: [PlayerID(index: 0)])
         #expect(!stale.canSubmit)
         #expect(stale.remaining(.grain) == 0)
         #expect(stale.message.contains("only hold 1 Grain"))
@@ -60,7 +75,7 @@ struct TradeDraftFeedbackTests {
         #expect(!draft.canAdd(.grain, toGive: true))
         var state = fixture()
         state.phase = .mainTurn(playerIndex: 0)
-        let otherTurn = TradeDraftFeedback(give: [.grain: 2], receive: [.ore: 1], mode: .bank, player: human, state: state)
+        let otherTurn = TradeDraftFeedback(give: [.grain: 2], receive: [.ore: 1], mode: .bank, player: human, state: state, recipients: [PlayerID(index: 0)])
         #expect(!otherTurn.canSubmit)
         #expect(!otherTurn.canAdd(.grain, toGive: true))
     }
@@ -76,7 +91,7 @@ struct TradeDraftFeedbackTests {
     }
 
     private func feedback(give: [Resource: Int], receive: [Resource: Int], mode: Trading.DraftMode = .bank) -> TradeDraftFeedback {
-        TradeDraftFeedback(give: give, receive: receive, mode: mode, player: human, state: fixture())
+        TradeDraftFeedback(give: give, receive: receive, mode: mode, player: human, state: fixture(), recipients: [PlayerID(index: 0)])
     }
 
     private func fixture() -> GameState {
@@ -85,6 +100,8 @@ struct TradeDraftFeedbackTests {
         state.players[human.index].settlements.insert(port.vertexA)
         state.players[human.index].resources = [.grain: 7]
         state.bank[.grain, default: 0] -= 7
+        state.players[0].resources = [.ore: 4]
+        state.bank[.ore, default: 0] -= 4
         state.phase = .mainTurn(playerIndex: human.index)
         return state
     }

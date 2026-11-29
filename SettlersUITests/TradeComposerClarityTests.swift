@@ -29,6 +29,18 @@ final class TradeComposerClarityTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["2:1"].exists, "Bank rates do not govern player offers")
     }
 
+    func testUnaffordableRequestCannotBeSentAndCanBeCorrectedInPlace() {
+        let app = launch("-qaBankTradePosition")
+        app.buttons["Trade"].tap()
+        app.buttons["trade.give.grain"].tap()
+        app.buttons["trade.want.ore"].tap()
+        app.buttons["trade.want.ore"].tap()
+        XCTAssertFalse(app.buttons["Propose to Bots"].isEnabled)
+        XCTAssertTrue(app.staticTexts["trade.feedback"].label.contains("No AI player can fill"))
+        app.buttons["trade.want.remove.ore"].tap()
+        XCTAssertTrue(app.buttons["Propose to Bots"].isEnabled)
+    }
+
     func testSwitchingToBankRepairsAPartialBundleWithoutClearingTheOffer() {
         let app = launch("-qaBankTradePosition")
         app.buttons["Trade"].tap()

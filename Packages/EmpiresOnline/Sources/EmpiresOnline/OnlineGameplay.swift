@@ -8,6 +8,7 @@ enum OnlineGameplayError: Error, Sendable, Equatable {
     case notActing
     case illegalMove
     case bankStockUnavailable
+    case recipientCannotSupply
     case unexpectedBot
 }
 
@@ -18,6 +19,7 @@ struct OnlineGameplay: Codable, Sendable {
 
     private var session: GameSession
     private var roles: [OnlineSeatRole]
+    private let allowsAITradeOffers: Bool
     private(set) var turnGeneration = 0
 
     var winner: PlayerID? {
@@ -87,6 +89,7 @@ struct OnlineGameplay: Codable, Sendable {
         }
         let state = Self.newState(configuration: configuration, seats: roles.count)
         self.roles = roles
+        allowsAITradeOffers = configuration.allowsAITradeOffers
         session = GameSession(state: state, policies: Self.policies(for: roles, mode: state.mode),
                               policySeed: Self.privateSeed())
     }
@@ -107,6 +110,7 @@ struct OnlineGameplay: Codable, Sendable {
         let roles: [OnlineSeatRole]
         let turnGeneration: Int
         let checkpoint: GameSession.Checkpoint
+        let allowsAITradeOffers: Bool?
     }
 
     init(from decoder: any Decoder) throws {
@@ -117,6 +121,7 @@ struct OnlineGameplay: Codable, Sendable {
             throw OnlineGameplayError.invalidCheckpoint
         }
         roles = saved.roles
+        allowsAITradeOffers = saved.allowsAITradeOffers ?? false
         turnGeneration = saved.turnGeneration
         session = try GameSession(checkpoint: saved.checkpoint,
                                   policies: Self.policies(for: roles, mode: saved.checkpoint.state.mode))
@@ -124,7 +129,8 @@ struct OnlineGameplay: Codable, Sendable {
 
     func encode(to encoder: any Encoder) throws {
         try Storage(version: Storage.currentVersion, rulesVersion: RulesEngine.currentRulesVersion,
-                    roles: roles, turnGeneration: turnGeneration, checkpoint: session.checkpoint).encode(to: encoder)
+                    roles: roles, turnGeneration: turnGeneration, checkpoint: session.checkpoint,
+                    allowsAITradeOffers: allowsAITradeOffers).encode(to: encoder)
     }
 
     func view(for seat: PlayerID) -> OnlineGameplayView {
@@ -166,7 +172,15 @@ struct OnlineGameplay: Codable, Sendable {
         case .discard(let amounts):
             valid = acceptsIndependentResponses && Self.validAmounts(amounts, limit: limit)
         case .proposeTrade(let offer):
-            valid = canProposeTrade(by: seat) && validTrade(offer, by: seat, limit: limit)
+            guard canProposeTrade(by: seat), validTrade(offer, by: seat, limit: limit),
+                  let recipient = offer.recipient,
+                  RulesEngine.canAfford(offer.give, player: state.players[seat.index]) else {
+                throw OnlineGameplayError.illegalMove
+            }
+            guard Trading.bothSidesCanHonour(offer, responder: recipient, state: state) else {
+                throw OnlineGameplayError.recipientCannotSupply
+            }
+            return
         case .buyArmyCard(let amounts):
             valid = state.phase.isMainTurn(of: seat.index) && Self.validAmounts(amounts, limit: limit)
         case .bankTrade(let give, let get):
@@ -192,6 +206,7 @@ struct OnlineGameplay: Codable, Sendable {
             + state.declinedTradeOffersThisTurn[seat, default: []].count
         return offersMade < Self.maximumDirectedOffersPerTurn
             && state.players[seat.index].resources.values.contains { $0 > 0 }
+            && state.players.contains { $0.id != seat && $0.resources.values.contains { $0 > 0 } }
     }
 
     private func validTrade(_ offer: TradeOffer, by seat: PlayerID, limit: Int) -> Bool {
@@ -215,8 +230,30 @@ struct OnlineGameplay: Codable, Sendable {
         }
         var candidate = session
         candidate.reseedGameplayRandomness(Self.privateSeed())
-        guard let step = try candidate.step(), step.actor == seat else { throw OnlineGameplayError.unexpectedBot }
-        publish(candidate, after: step.move)
+        let move = try botMove(for: seat, in: &candidate)
+        _ = try candidate.commit(seat: seat, move: move)
+        publish(candidate, after: move)
+    }
+
+    /// Route a policy's normal proposal to one funded seat. If nobody can pay
+    /// the complete price, let the bot choose its next best non-proposal move.
+    private func botMove(for seat: PlayerID, in candidate: inout GameSession) throws -> GameMove {
+        let original = candidate
+        let allowsProposal = allowsAITradeOffers && canProposeTrade(by: seat)
+        guard let decision = candidate.decideNext(allowTradeProposals: allowsProposal), decision.seat == seat else {
+            throw OnlineGameplayError.unexpectedBot
+        }
+        guard case .proposeTrade(let offer) = decision.move else { return decision.move }
+        let state = candidate.state
+        let others = state.players.map(\.id).filter { $0 != seat }
+        if let recipient = Trading.fundedRecipients(for: offer.want, among: others, in: state).randomElement() {
+            return .proposeTrade(TradeOffer(from: seat, recipient: recipient, give: offer.give, want: offer.want))
+        }
+        candidate = original
+        guard let alternative = candidate.decideNext(allowTradeProposals: false), alternative.seat == seat else {
+            throw OnlineGameplayError.unexpectedBot
+        }
+        return alternative.move
     }
 
     mutating func replaceWithBot(_ seat: PlayerID) throws {
@@ -327,8 +364,8 @@ private extension OnlineGameplay {
     }
 }
 
-/// Online offers have exactly one named responder. Existing bots can still
-/// answer one, and can bank trade, but do not broadcast their solo offers.
+/// Keep the policy identity recorded in online checkpoints while forwarding
+/// the authority's current action mask and the seat's counted ledger.
 private struct OnlineBotPolicy: LedgerAwarePolicy {
     let base: any Policy
 
@@ -340,14 +377,9 @@ private struct OnlineBotPolicy: LedgerAwarePolicy {
     }
 
     func decide(_ observation: GameObservation, ledger: PublicLedger, rng: inout RandomSource) -> GameMove {
-        let legal = observation.legalMoves.filter {
-            if case .proposeTrade = $0 { return false }
-            return true
-        }
-        let scoped = observation.replacingLegalMoves(legal)
         if let policy = base as? any LedgerAwarePolicy {
-            return policy.decide(scoped, ledger: ledger, rng: &rng)
+            return policy.decide(observation, ledger: ledger, rng: &rng)
         }
-        return base.decide(scoped, rng: &rng)
+        return base.decide(observation, rng: &rng)
     }
 }

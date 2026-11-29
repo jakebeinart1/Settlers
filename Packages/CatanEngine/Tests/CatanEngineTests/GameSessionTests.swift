@@ -178,7 +178,7 @@ private func session(
 }
 
 @Test func proposeTradeStopsBeingLegalAtTheTurnRetryLimit() {
-    func legalIncludesProposeTrade(declinedCount: Int) -> Bool {
+    func legalIncludesProposeTrade(declinedCount: Int, allowsOffers: Bool = true) -> Bool {
         var state = GameSetup.newGame(board: BoardGenerator.standard(), seed: 1)
         let seat = state.players[0].id
         state.players[0].resources = [.lumber: 5, .ore: 1]
@@ -188,7 +188,7 @@ private func session(
             count: declinedCount
         )
         var game = GameSession(state: state, policies: [seat: FirstLegalPolicy()], policySeed: 1)
-        let decision = game.decideNextDetailed()
+        let decision = game.decideNextDetailed(allowTradeProposals: allowsOffers)
         return decision?.observation.legalMoves.contains {
             if case .proposeTrade = $0 { return true }
             return false
@@ -196,6 +196,7 @@ private func session(
     }
 
     #expect(legalIncludesProposeTrade(declinedCount: 0))
+    #expect(!legalIncludesProposeTrade(declinedCount: 0, allowsOffers: false))
     #expect(!legalIncludesProposeTrade(declinedCount: RulesEngine.maxTradeProposalsPerTurn))
 }
 

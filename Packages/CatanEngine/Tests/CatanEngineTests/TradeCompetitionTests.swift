@@ -162,7 +162,15 @@ struct TradeCompetitionTests {
         let offer = TradeOffer(from: proposer, recipient: recipient, give: [.brick: 1], want: [.grain: 1])
         let decline = GameMove.respondToTrade(offerID: offer.id, accept: false)
         let accept = GameMove.respondToTrade(offerID: offer.id, accept: true)
-        _ = try session.applyExternal(.proposeTrade(offer), by: proposer)
+        if funded {
+            _ = try session.submitTrade(offer, by: proposer, to: [recipient])
+        } else {
+            let before = session.checkpoint
+            #expect(throws: MoveError.invalidTradeTarget) { try session.submitTrade(offer, by: proposer, to: [recipient, bystander]) }
+            #expect(session.checkpoint == before)
+            // A previous release could already be waiting on this exact unfunded offer.
+            _ = try session.applyExternal(.proposeTrade(offer), by: proposer)
+        }
         let checkpoint = session.checkpoint
         #expect(session.nextActor() == .awaitingExternalSeat(recipient))
         #expect(RulesEngine.legalMoves(for: session.state, seat: recipient) == (funded ? [accept, decline] : [decline]))

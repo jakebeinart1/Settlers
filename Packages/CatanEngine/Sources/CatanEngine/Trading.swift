@@ -138,6 +138,17 @@ public enum Trading {
         }
     }
 
+    /// Keep only seats that can supply the entire request individually, in the caller's seat order.
+    /// This is a delivery check for live offers. Recorded offers and AI observations keep their
+    /// original semantics, including speculative broadcasts that nobody could accept.
+    public static func fundedRecipients(for request: [Resource: Int], among candidates: [PlayerID], in state: GameState) -> [PlayerID] {
+        guard !request.isEmpty, request.values.allSatisfy({ $0 > 0 }) else { return [] }
+        return candidates.filter { seat in
+            guard let player = state.players.first(where: { $0.id == seat }) else { return false }
+            return RulesEngine.canAfford(request, player: player)
+        }
+    }
+
     /// Whether both sides can still honour `offer` right now.
     ///
     /// Either side may have spent or traded the cards since the offer was

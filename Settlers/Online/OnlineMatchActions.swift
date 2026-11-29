@@ -166,7 +166,6 @@ private enum OnlineBoardAction: String, CaseIterable, Identifiable {
 struct OnlineMoveEditorView: View {
     let editor: OnlineMoveEditor
     let gameplay: OnlineGameplayView
-    let position: OnlineMatchView
     let name: (PlayerID) -> String
     let onClose: () -> Void
     let onSubmit: (GameMove) -> Void
@@ -191,7 +190,13 @@ struct OnlineMoveEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             if editor == .trade {
                 OnlinePicker(title: "Trade with", selection: $recipient) {
-                    ForEach(otherSeats, id: \.self) { Text(name($0)).tag(Optional($0)) }
+                    ForEach(otherSeats, id: \.self) { seat in
+                        let count = cardCount(for: seat)
+                        Text("\(name(seat)) · \(count) \(count == 1 ? "card" : "cards")").tag(Optional(seat))
+                    }
+                }
+                if receive.values.reduce(0, +) > cardCount(for: recipient) {
+                    Text("Request fewer cards or choose a player with a larger hand.").font(.footnote)
                 }
             }
             Text(giveTitle).font(.system(.headline, design: .serif))
@@ -202,7 +207,7 @@ struct OnlineMoveEditorView: View {
                 Text("You receive").font(.system(.headline, design: .serif)).padding(.top, 6)
                 ForEach(Resource.allCases, id: \.self) { resource in
                     let limit = editor == .bank ? gameplay.bank[resource, default: 0]
-                        : gameplay.boardPresentationState.rules.bankPerResource
+                        : maximumTradeRequest(of: resource)
                     quantity(resource, in: $receive, maximum: limit)
                 }
             }
@@ -222,7 +227,18 @@ struct OnlineMoveEditorView: View {
     }
 
     private var otherSeats: [PlayerID] {
-        gameplay.players.map(\.id).filter { $0 != gameplay.viewer }
+        gameplay.players.filter { $0.id != gameplay.viewer && $0.resourceCount > 0 }.map(\.id)
+    }
+
+    private func cardCount(for seat: PlayerID?) -> Int {
+        gameplay.players.first { $0.id == seat }?.resourceCount ?? 0
+    }
+
+    /// Only total hand sizes are public. The authority checks the actual
+    /// requested bundle before a trade reaches the other device.
+    private func maximumTradeRequest(of resource: Resource) -> Int {
+        let otherCards = receive.values.reduce(0, +) - receive[resource, default: 0]
+        return min(Ruleset.forMode(gameplay.mode).bankPerResource, max(0, cardCount(for: recipient) - otherCards))
     }
 
     private var composedMove: GameMove? {
@@ -239,7 +255,7 @@ struct OnlineMoveEditorView: View {
                                                  state: gameplay.boardPresentationState) == nil
             return valid ? .bankTrade(give: give, get: receive) : nil
         case .trade:
-            guard let recipient, !give.isEmpty, !receive.isEmpty,
+            guard let recipient, !give.isEmpty, !receive.isEmpty, receive.values.reduce(0, +) <= cardCount(for: recipient),
                   Set(give.keys).isDisjoint(with: receive.keys) else { return nil }
             return .proposeTrade(TradeOffer(from: gameplay.viewer, recipient: recipient, give: give, want: receive))
         default: return nil

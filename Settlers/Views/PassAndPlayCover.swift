@@ -57,7 +57,17 @@ struct PassAndPlayCover: View {
 
     private var prompt: some View {
         VStack(spacing: 12) {
-            heading
+            if let recipient, retryTitle == nil {
+                Button(action: onReady) {
+                    heading.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Continue privately as \(recipient.displayName).")
+                .accessibilityFocused($isPromptFocused)
+                .accessibilityIdentifier(AccessibilityID.Handoff.recipient)
+            } else {
+                heading
+            }
             if claimBelowPrompt, let recipient {
                 claimButton(for: recipient)
             }
@@ -80,9 +90,6 @@ struct PassAndPlayCover: View {
                     .accessibilityHidden(true)
                 Text("Pass to \(recipient.displayName)")
                     .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isPromptFocused)
-                    .accessibilityIdentifier(AccessibilityID.Handoff.recipient)
             } else {
                 if !dynamicTypeSize.isAccessibilitySize {
                     Image(systemName: retryTitle == nil ? "hourglass" : "arrow.clockwise")
