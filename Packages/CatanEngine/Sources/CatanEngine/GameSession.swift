@@ -481,7 +481,11 @@ public struct GameSession: Sendable {
 
     /// Rich form of `decideNext()` for evaluators and trainers.
     /// Advances policy RNG exactly once, like the compact API.
-    public mutating func decideNextDetailed(allowTradeProposals: Bool = true) -> Decision? {
+    public mutating func decideNextDetailed() -> Decision? {
+        decideNextDetailed(allowTradeProposals: true)
+    }
+
+    mutating func decideNextDetailed(allowTradeProposals: Bool) -> Decision? {
         lastPolicyDecisions = []
         if let queuedTradeResponse {
             lastPolicyDecisions = [queuedTradeResponse]
