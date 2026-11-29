@@ -59,7 +59,7 @@ struct PassAndPlayCover: View {
         VStack(spacing: 12) {
             if let recipient, retryTitle == nil {
                 Button(action: onReady) {
-                    heading.contentShape(Rectangle())
+                    heading.contentShape([.interaction, .accessibility], Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Continue privately as \(recipient.displayName).")
@@ -158,10 +158,15 @@ struct PassAndPlayCover: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 72)
-            .contentShape(Rectangle())
-            .background(PaintedChromeBackground(textureImageName: "button-fill-turn", cornerRadius: 12))
+            .contentShape([.interaction, .accessibility], Rectangle())
         }
         .buttonStyle(.plain)
+        // The texture aspect-fills beyond 72pt. Keep its uncropped bounds out of the control.
+        .background {
+            PaintedChromeBackground(textureImageName: "button-fill-turn", cornerRadius: 12)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .accessibilityLabel("I'm \(recipient.displayName). Continue privately.")
         .accessibilityIdentifier(AccessibilityID.Handoff.ready)
     }

@@ -418,13 +418,19 @@ final class PassAndPlayFlowTests: XCTestCase {
         let ready = app.buttons["handoff.ready"]
         let prompt = app.buttons["handoff.recipient"]
         assertCoverControl(ready, in: app)
-        XCTAssertTrue(prompt.waitForExistence(timeout: timeout))
-        XCTAssertGreaterThanOrEqual(ready.frame.height, 71)
-        XCTAssertGreaterThanOrEqual(ready.frame.width, min(app.frame.width - 48, 320) - 1)
-        // Accessibility hit bounds can extend beyond the painted border inside a scroll view.
-        XCTAssertGreaterThan(ready.frame.midY, prompt.frame.maxY)
-        XCTAssertEqual(ready.frame.minY, prompt.frame.maxY, accuracy: 24,
-                       "Claim must sit directly below the handoff prompt")
+        assertCoverControl(prompt, in: app)
+        let claim = ready.frame
+        let card = prompt.frame
+        XCTAssertEqual(claim.height, 72, accuracy: 1, "The action frame must follow its painted button")
+        XCTAssertEqual(claim.width, min(app.frame.width, 440) - 48, accuracy: 1)
+        XCTAssertEqual(claim.minX, card.minX, accuracy: 1)
+        XCTAssertEqual(claim.maxX, card.maxX, accuracy: 1)
+        XCTAssertEqual(claim.minY - card.maxY, 12, accuracy: 1, "The two controls must have a clear gap")
+        // Inside the old texture's overflow, below the real button. A tap here must keep the hand covered.
+        let below = ready.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 30))
+        below.tap()
+        XCTAssertTrue(ready.exists)
+        assertPrivateContentHidden(in: app)
     }
 
     private func claim(_ player: String, in app: XCUIApplication, capture: String? = nil) {

@@ -74,7 +74,8 @@ struct BoardInspectionSemantics: View {
 
     private func tileLabel(_ tile: Tile) -> String {
         let robber = tile.coordinate == state.board.robberTile ? ", blocked by the robber" : ""
-        return tile.boardAccessibilityDescription + robber
+        let description = tile.boardAccessibilityDescription
+        return description.prefix(1).uppercased() + description.dropFirst() + robber
     }
 
     static func portLabel(_ port: CatanEngine.Port) -> String {
