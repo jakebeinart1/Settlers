@@ -352,11 +352,10 @@ public struct InGameSettingsView: View {
                          onSelect: PacingPreferences.shared.setSkipPauses)
             }
             choiceRow(
-                label: "Block Trade Offers",
+                label: "Auto-decline AI Offers",
                 help: .blockTradeOffers,
-                helpText: "Every bot trade offer to you is declined without being shown, all game. "
-                    + "To block one round only, tap Block round on the offer itself. "
-                    + "With Skip Pauses on too, play jumps straight to your turn."
+                helpText: "Automatically decline incoming AI offers on this device. "
+                    + "You can still propose trades to computer players and other people."
             ) {
                 onOffRow(selection: PacingPreferences.shared.blockTradeOffers,
                          identifier: AccessibilityID.InGameSettings.blockTradeOffers,

@@ -4,6 +4,23 @@ import Testing
 @testable import EmpiresOnline
 
 struct OnlineAuthorityTests {
+    @Test func oldClientCreatesWithOffersOnAndPreservesHostChoiceWhenEditing() async throws {
+        let fixture = try AuthorityFixture()
+        let server = try fixture.open()
+        let host = try await server.newBearer("Host")
+        let oldPayload = #"{"pace":"asynchronous","mode":"classic","rules":"standard","aiSeats":[null,null,"classicAI"]}"#
+        let legacy = try JSONDecoder().decode(OnlineConfiguration.self, from: Data(oldPayload.utf8))
+        let room = try await server.match(.createRoom(configuration: legacy, civilization: "greece"), bearer: host)
+        #expect(room.configuration.allowsAITradeOffers)
+        let off = OnlineConfiguration(pace: room.configuration.pace, mode: .classic, rules: .standard,
+                                      aiSeats: legacy.aiSeats, allowsAITradeOffers: false)
+        let changed = try await server.match(.configure(matchID: room.id, configuration: off,
+                                                        revision: room.lobbyRevision), bearer: host)
+        let edited = try await server.match(.configure(matchID: room.id, configuration: legacy,
+                                                       revision: changed.lobbyRevision), bearer: host)
+        #expect(!edited.configuration.allowsAITradeOffers && edited.lobbyRevision == changed.lobbyRevision)
+    }
+
     @Test func finalDepartureRemovesCancelledRoomAcrossRestart() async throws {
         let fixture = try AuthorityFixture()
         let id = try await leaveStartedRoom(fixture: fixture)

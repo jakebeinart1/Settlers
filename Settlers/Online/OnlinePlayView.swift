@@ -342,17 +342,23 @@ struct OnlineScenery: View {
     }
 }
 
-struct OnlineInformation: View {
+struct OnlineInformation<Detail: View>: View {
     let title: String
-    let detail: String
+    @ViewBuilder let detail: () -> Detail
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(.headline, design: .serif)).foregroundStyle(SettingsChrome.ornamentGold)
-            Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.86))
+            detail().font(.subheadline).foregroundStyle(.white.opacity(0.86))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(PaintedChromeBackground(fill: .color(SettingsChrome.plaqueFill), cornerRadius: 10))
+    }
+}
+
+extension OnlineInformation where Detail == Text {
+    init(title: String, detail: String) {
+        self.init(title: title) { Text(detail) }
     }
 }

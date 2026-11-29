@@ -14,7 +14,9 @@ struct OnlineMatchBoard: View {
     private var state: GameState { gameplay.boardPresentationState }
     private var moves: [GameMove] { gameplay.legalMoves }
     private var ownAction: OnlinePendingAction? { position.pending.first { $0.seat == gameplay.viewer } }
-    private var canAct: Bool { ownAction != nil && !model.isWorking && !model.hasPendingSubmission && !model.isOffline }
+    private var canAct: Bool {
+        ownAction != nil && !model.isWorking && !model.hasPendingSubmission && !model.isOffline && model.purchasedCard(in: position) == nil
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -30,19 +32,35 @@ struct OnlineMatchBoard: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
+        .onDisappear { editor = nil }
         .onChange(of: position.revision, initial: true) { _, _ in coordinator.reconcile(with: context) }
-        .onChange(of: ownAction?.id) { _, _ in editor = nil }
-        .sheet(item: $editor) { selection in
-            OnlineMoveEditorView(editor: selection, gameplay: gameplay, position: position,
-                                 name: name, onClose: { editor = nil },
-                                 onSubmit: { move in editor = nil; submit(move) })
+        .onChange(of: ownAction?.id) { _, _ in editor = model.rejectedOffer(in: position) == nil ? nil : .trade }
+        .onChange(of: model.rejectedOffer(in: position)?.id, initial: true) { _, offerID in
+            if offerID != nil { editor = .trade }
+        }
+        .sheet(item: editorPresentation) { selection in
+            OnlineMoveEditorView(editor: selection, gameplay: gameplay, rejectedOffer: model.rejectedOffer(in: position),
+                                 isOffline: model.isOffline, name: name, onClose: { editorPresentation.wrappedValue = nil },
+                                 onSubmit: submitFromEditor)
+                .disabled(model.isWorking)
+                .interactiveDismissDisabled(model.isWorking)
+        }
+        .alert("Development Card Purchased", isPresented: Binding(
+            get: { model.purchasedCard(in: position) != nil },
+            set: { if !$0 { model.dismissPurchasedCard(in: position) } }
+        ), presenting: model.purchasedCard(in: position)) { _ in
+            Button("Continue") { }
+        } message: { card in
+            Text(card == .victoryPoint ? "You drew Victory Point. It counts immediately."
+                 : "You drew \(card.onlineTitle). You can play it on a later turn.")
         }
     }
 
     private var board: some View {
         BoardView(state: state, playerIdentity: identity,
                   decision: canAct ? decision : nil,
-                  onSelectTarget: select, allowsGameCommands: canAct)
+                  onSelectTarget: select, allowsGameCommands: canAct,
+                  cityUpgradeVertices: moves.cityUpgradeVertices)
             .clipped()
     }
 
@@ -178,6 +196,10 @@ struct OnlineMatchBoard: View {
 
     private func select(_ target: BoardTarget) {
         guard canAct else { return }
+        if case .vertex(let vertex) = target, coordinator.presentation == nil {
+            _ = coordinator.previewCity(at: vertex, in: context)
+            return
+        }
         if case .ship = target, coordinator.presentation == nil { begin(.sailShip) }
         _ = coordinator.select(target)
     }
@@ -190,6 +212,33 @@ struct OnlineMatchBoard: View {
     private func submit(_ move: GameMove) {
         guard canAct else { return }
         Task { await model.submit(move, in: position) }
+    }
+
+    private func submitFromEditor(_ move: GameMove) {
+        guard canAct else { return }
+        guard case .proposeTrade(let offer) = move else {
+            editor = nil
+            submit(move)
+            return
+        }
+        Task {
+            await model.submit(move, in: position)
+            if model.match?.id == position.id, editor == .trade, model.rejectedOffer(in: position)?.id != offer.id {
+                editor = nil
+            }
+        }
+    }
+
+    /// Close and swipe dismiss the rejection displayed in this sheet. Navigation
+    /// and decision changes set `editor` directly and preserve other drafts.
+    private var editorPresentation: Binding<OnlineMoveEditor?> {
+        let displayedOffer = model.rejectedOffer(in: position)?.id
+        return Binding(get: { editor }, set: { next in
+            if next == nil, editor == .trade, let displayedOffer {
+                model.dismissRejectedOffer(displayedOffer, in: position)
+            }
+            editor = next
+        })
     }
 
     private func name(_ player: PlayerID) -> String { seat(player)?.name ?? "Seat \(player.index + 1)" }
@@ -332,8 +381,12 @@ private struct OnlineHandView: View {
 
     private var resourceLabels: some View {
         ForEach(Resource.allCases, id: \.self) { resource in
-            Text("\(resource.rawValue.capitalized) \(gameplay.resources[resource, default: 0])")
-                .font(.caption)
+            HStack(spacing: 3) {
+                ResourceIcon(resource: resource, size: 19)
+                Text("\(gameplay.resources[resource, default: 0])").font(.caption.monospacedDigit())
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(resource.rawValue.capitalized), \(gameplay.resources[resource, default: 0])")
         }
     }
 }

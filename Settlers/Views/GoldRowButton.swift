@@ -21,7 +21,7 @@ struct GoldRowButton<Trailing: View>: View {
     @ScaledMetric(relativeTo: .callout) private var iconPointSize = 17.0
     let title: String
     var subtitle: String?
-    let systemImage: String
+    let systemImage: String?
     var iconColor: Color = .white
     var titleColor: Color = .white
     var subtitleColor: Color = .white.opacity(0.7)
@@ -39,12 +39,14 @@ struct GoldRowButton<Trailing: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.system(size: min(44, iconPointSize)))
-                    .foregroundStyle(iconColor.opacity(isEnabled ? 1 : 0.6))
-                    // Reserve the space the enlarged symbol actually draws in.
-                    // A fixed 22pt column let large-text symbols overlap labels.
-                    .frame(width: max(22, min(44, iconPointSize)))
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: min(44, iconPointSize)))
+                        .foregroundStyle(iconColor.opacity(isEnabled ? 1 : 0.6))
+                        // Reserve the space the enlarged symbol actually draws in.
+                        // A fixed 22pt column let large-text symbols overlap labels.
+                        .frame(width: max(22, min(44, iconPointSize)))
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(.subheadline.bold())

@@ -505,10 +505,7 @@ private struct DecisionPieceCradle: View {
         case .roadBuilding:
             RoadCradleGlyph(count: 2, color: identity.civilization.accentColor)
         case .robberAfterSeven, .knight:
-            Image(systemName: "person.fill")
-                .font(.system(size: 26, weight: .black))
-                .foregroundStyle(CatanTheme.robber)
-                .shadow(color: CatanTheme.chipGold, radius: 1)
+            RobberPiece(size: 33)
         case .deployArmy:
             Image(systemName: "shield.lefthalf.filled")
                 .font(.system(size: 26, weight: .black))

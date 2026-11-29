@@ -111,9 +111,16 @@ struct PaintedChromeBackground: View {
     private var fillView: some View {
         switch fill {
         case .texture(let name):
-            Image(name)
-                .resizable()
-                .scaledToFill()
+            // Paint the aspect-fill crop inside the plaque. An oversized Image can extend
+            // a containing button's accessibility frame even after its pixels are clipped.
+            Canvas { context, size in
+                let texture = context.resolve(Image(decorative: name))
+                guard texture.size.width > 0, texture.size.height > 0 else { return }
+                let scale = max(size.width / texture.size.width, size.height / texture.size.height)
+                let width = texture.size.width * scale, height = texture.size.height * scale
+                context.draw(texture, in: CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2,
+                                                 width: width, height: height))
+            }
         case .color(let color):
             color
         case .tintedTexture(let color):

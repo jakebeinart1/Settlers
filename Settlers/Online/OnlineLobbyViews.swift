@@ -154,7 +154,9 @@ struct OnlineLobby: View {
     }
 
     private var tableRules: String {
-        "\(position.configuration.mode.displayName) · \(position.configuration.rules.displayName)"
+        let configuration = position.configuration
+        let aiOffers = configuration.allowsAITradeOffers ? "On" : "Off"
+        return "\(configuration.mode.displayName) · \(configuration.rules.displayName) · AI trade offers: \(aiOffers)"
     }
 
     private var invite: some View {
@@ -252,6 +254,7 @@ struct OnlineRoomForm: View {
     @State private var rules: GameVariant
     @State private var seatCount: Int
     @State private var choices: [OnlineSeatRole]
+    @State private var allowsAITradeOffers: Bool
     @State private var civilization: Civilization
 
     init(position: OnlineMatchView?, initialCode: String, model: OnlinePlayModel, joining: Bool = false,
@@ -264,6 +267,7 @@ struct OnlineRoomForm: View {
         _pace = State(initialValue: position?.configuration.pace ?? .asynchronous)
         _mode = State(initialValue: position?.configuration.mode ?? .classic)
         _rules = State(initialValue: position?.configuration.rules ?? .standard)
+        _allowsAITradeOffers = State(initialValue: position?.configuration.allowsAITradeOffers ?? true)
         _seatCount = State(initialValue: position?.seats.count ?? 3)
         let slots = position?.configuration.aiSeats.map { $0 ?? .open } ?? [.open, .open, .classicAI]
         _choices = State(initialValue: Array((slots + [.classicAI]).prefix(4)))
@@ -323,6 +327,15 @@ struct OnlineRoomForm: View {
                     }
                 }
             }
+            Toggle("Allow AI trade offers", isOn: $allowsAITradeOffers)
+                .font(.subheadline.weight(.semibold))
+                .tint(SettingsChrome.ornamentGold)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .background(PaintedChromeBackground(fill: .color(SettingsChrome.plaqueFill), cornerRadius: 8))
+                .accessibilityIdentifier("online.ai-trade-offers")
+            Text("Computer players can always answer your offers.")
+                .font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -350,7 +363,7 @@ struct OnlineRoomForm: View {
     private var request: OnlineRequest {
         if joining { return .join(code: code, civilization: civilization.rawValue) }
         let configuration = OnlineConfiguration(pace: pace, mode: mode, rules: mode == .naval ? .standard : rules,
-                                                aiSeats: aiSeats)
+                                                aiSeats: aiSeats, allowsAITradeOffers: allowsAITradeOffers)
         if let position {
             return .configure(matchID: position.id, configuration: configuration, revision: position.lobbyRevision)
         }

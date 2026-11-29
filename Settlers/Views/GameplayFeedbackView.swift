@@ -10,7 +10,7 @@ struct GameplayFeedbackView: View {
     var body: some View {
         let name: (PlayerID) -> String = { playerIdentity($0).displayName }
         HStack(spacing: 4) {
-            Image(systemName: feedback.symbol).foregroundStyle(CatanTheme.chipGold)
+            feedback.icon.foregroundStyle(CatanTheme.chipGold)
             feedback.label(name: name)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)

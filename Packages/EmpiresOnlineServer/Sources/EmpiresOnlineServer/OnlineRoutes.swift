@@ -75,7 +75,7 @@ enum OnlineRoutes {
         case .forbidden: .forbidden
         case .notFound: .notFound
         case .conflict: .conflict
-        case .invalidRequest, .bankStockUnavailable: .badRequest
+        case .invalidRequest, .bankStockUnavailable, .recipientCannotSupply: .badRequest
         case .unavailable: .serviceUnavailable
         }
     }

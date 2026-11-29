@@ -520,6 +520,7 @@ struct NewGameSetupView: View {
             rulesRow
             boardRow
             difficultyRow
+            if !setup.aiSeats.isEmpty { aiTradeRow }
             seatingRow
         }
     }
@@ -705,11 +706,26 @@ struct NewGameSetupView: View {
         }
     }
 
+    private var aiTradeRow: some View {
+        labelledChoice(label: "AI Trade Offers", help: .aiTradeOffers, explanations: [
+            .init("On", "Computer players can propose trades. You choose whether to accept."),
+            .init("Off", "Only people can propose trades. Computer players can still accept or decline your offers.")
+        ]) {
+            PaintedChoiceRow(
+                options: [true, false], title: { $0 ? "On" : "Off" }, selection: setup.allowsAITradeOffers,
+                isCompact: true, minimumHeight: Self.settingsChoiceHeight, fontSize: SeatCardView.bodyTextSize,
+                optionIdentifier: { "new-game.ai-trade-offers.\($0 ? "on" : "off")" },
+                onSelect: { setup.allowsAITradeOffers = $0 }
+            )
+        }
+    }
+
     private enum HelpTopic: String {
         case mode
         case rules
         case board
         case difficulty
+        case aiTradeOffers
         case seating
     }
 

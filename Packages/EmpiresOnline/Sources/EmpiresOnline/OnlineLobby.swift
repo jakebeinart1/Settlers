@@ -9,8 +9,9 @@ extension OnlineDatabase {
     static let lobbyLifetime: TimeInterval = 7 * 24 * 60 * 60
 
     mutating func createRoom(
-        _ configuration: OnlineConfiguration, civilization: String, account: UUID, at date: Date
+        _ requested: OnlineConfiguration, civilization: String, account: UUID, at date: Date
     ) throws -> OnlineResponse {
+        let configuration = requested.fillingMissingAITradeOffers(with: true)
         try configuration.validate()
         guard configuration.aiSeats[0] == nil else { throw OnlineError.invalidRequest }
         try validateCivilization(civilization)
@@ -53,15 +54,17 @@ extension OnlineDatabase {
     }
 
     mutating func configure(
-        _ id: UUID, configuration: OnlineConfiguration, revision: Int, account: UUID, at date: Date
+        _ id: UUID, configuration requested: OnlineConfiguration, revision: Int, account: UUID, at date: Date
     ) throws -> OnlineResponse {
         var room = try editableRoom(id, by: account)
+        let previous = room.configuration.fillingMissingAITradeOffers(with: false)
+        let configuration = requested.fillingMissingAITradeOffers(with: previous.allowsAITradeOffers)
         try configuration.validate()
         guard room.lobbyRevision == revision else { throw OnlineError.conflict }
         guard room.humans.keys.allSatisfy({ $0 < configuration.aiSeats.count && configuration.aiSeats[$0] == nil }) else {
             throw OnlineError.conflict
         }
-        if room.configuration != configuration {
+        if previous != configuration {
             room.reconfigure(configuration, humanSeats: room.humans)
             setRoom(room, at: date)
         }

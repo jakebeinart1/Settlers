@@ -19,6 +19,8 @@ excluded:
   # number.
   - Packages/CatanEngine/.build
   - Packages/CatanAI/.build
+  - Packages/EmpiresOnline/.build
+  - Packages/EmpiresOnlineServer/.build
   - .build
   - .ci-derived
   # Xcode writes generated sources here when -derivedDataPath points into

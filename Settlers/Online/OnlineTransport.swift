@@ -70,7 +70,7 @@ enum OnlineClientError: LocalizedError {
         case .unexpectedResponse: "Empires received an unexpected reply."
         case .accountEnrollmentRequired: "Online accounts are issued privately. Ask the server operator for a recovery key."
         case .secureStorage: "Empires could not access its secure storage."
-        case .rejected(400, .some(.bankStockUnavailable)): OnlineError.bankStockUnavailable.errorDescription
+        case .rejected(400, let error?): error.errorDescription
         case .rejected(401, _): "That recovery key or session is no longer valid."
         case .rejected(403, _): "You do not have access to that game or action."
         case .rejected(404, _): "That room or game is unavailable."
@@ -94,6 +94,19 @@ enum OnlineClientError: LocalizedError {
 
 struct OnlineSecureStore {
     let endpoint: URL
+
+    func matchEntries<Value: Decodable>(_ type: Value.Type, key: String) throws -> [UUID: Value] {
+        guard let data = try read(key) else { return [:] }
+        return try JSONDecoder().decode([UUID: Value].self, from: data)
+    }
+
+    func saveMatchEntries<Value: Encodable>(_ entries: [UUID: Value], key: String) throws {
+        if entries.isEmpty {
+            try remove(key)
+        } else {
+            try write(JSONEncoder().encode(entries), key: key)
+        }
+    }
 
     func read(_ key: String) throws -> Data? {
         var query = attributes(for: key)
@@ -156,4 +169,7 @@ enum OnlineStorageKey {
     static let bearer = "bearer"
     static let submission = "pending-move"
     static let installation = "push-installation"
+
+    static func cardReveals(for accountID: UUID) -> String { "card-reveals.\(accountID.uuidString)" }
+    static func rejectedOffers(for accountID: UUID) -> String { "rejected-offers.\(accountID.uuidString)" }
 }

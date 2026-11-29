@@ -10,9 +10,10 @@ Asynchronous play across two to four devices and timed live play follow in
 | Area | Player experience | Acceptance |
 | --- | --- | --- |
 | Setup | Pick Human, AI or an eligible Ghost in the existing player cards. Name each human and choose a civilization or Random. The start summary identifies Pass & Play. | Start with two, three or four people on the existing table. Preserve one-human play, name and civilization validation, seat order, AI difficulty, rules and board settings. Resume legacy three-seat saves. |
-| Handoff | After another person is needed, the screen names them and explains the next action. They tap their own name to reveal their hand. | No private hand, card receipt, draft, action or VoiceOver element is available on the covered screen. A stale Ready action cannot claim the wrong seat. Keep the camera and fixed layout when the cover is lifted. |
+| Handoff | The recipient can tap anywhere on the named handoff card or use the confirmation button to reveal their hand. | Both controls claim the named seat. The waiting and recovery cards stay covered. A stale tap cannot claim the next person's seat. Keep private information out of the covered screen and its accessibility tree. |
 | Turn and action ownership | The board identifies whose turn it is. A person responding outside that turn sees why they are needed. AI can finish its work while the phone is covered. | Play the opening snake in both directions, advance through mixed and all-human turns, and return to the original player after a discard, island harvest or trade. The next human can resume after an AI turn. |
-| Trading | A human can offer a trade to a named human or negotiate with the AI as before. The recipient sees the terms and may decline even when they cannot afford them. | Only the intended recipient can answer. Accept changes both hands once; decline changes neither. The proposer gets the result. A directed offer survives a restart and has no timer during handoff. Bank trades keep their existing rules. |
+| Trading | Offer cards to a named human or the AI. The requested cards must be payable together by one eligible recipient. New tables allow AI players to propose trades. Players may turn off AI proposals and still make offers that an AI can accept or decline. | An unfunded draft stays with the proposer for editing. A funded offer goes only to an eligible recipient. Accept exchanges the cards once. Decline preserves both hands. A directed offer survives a restart and has no timer during handoff. |
+| Building and private cards | Tapping an eligible settlement previews its city upgrade for confirmation. Tapping Buy on the development deck purchases one card and shows it to the buyer. | Keep an unread card covered across handoffs and relaunch. Acknowledging it clears the receipt once. |
 | Resume | Returning to the menu, backgrounding or quitting keeps committed play. Resume behind the cover for the correct person. | Restore the same seats, board, phase and mandatory choice. No replayed roll, repeated trade, revealed hand or silently replaced save. A draft can be rebuilt if the phone changes hands. Unfinished shared recordings stay in private app storage and out of Game History and Files. |
 | Results | Name the winner and show the table standings. Keep the local result with its match roster. | A Pass & Play match stays outside solo AI Elo and cloud identity attribution. Starting over preserves the existing save replacement warning and consequence for an unfinished rated solo game. |
 
@@ -22,10 +23,9 @@ Asynchronous play across two to four devices and timed live play follow in
   Pass & Play. Remember the last table setup. Guests are named for the match,
   with no sign-in, separate profile manager or lifetime guest rating. The app
   only updates the phone owner's name/civilization defaults from solo setup.
-- Use a single recipient for human offers. Passing to each potential respondent
-  for a table-wide offer would slow a shared-device game. Keep the existing AI
-  competition behavior and ordinary bank trading. These defaults were chosen
-  for the authorized first implementation and can be revisited after play.
+- Use a single recipient for offers to people. People can also propose to AI
+  players and trade with the bank. AI trade offers start enabled. The table can
+  switch them off in New Game and still receive AI responses to its own offers.
 - Lock the local view on app backgrounding, navigation out of the match and
   when action ownership changes. A phone sitting on a bot turn after resume
   stays covered until a human is owed a decision. No PIN is needed for this

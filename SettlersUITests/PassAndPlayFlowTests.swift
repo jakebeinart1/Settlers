@@ -87,6 +87,7 @@ final class PassAndPlayFlowTests: XCTestCase {
         let waiting = app.staticTexts["Waiting for the next player"]
         XCTAssertTrue(waiting.waitForExistence(timeout: timeout))
         XCTAssertFalse(app.buttons["handoff.ready"].exists)
+        XCTAssertFalse(app.buttons["handoff.recipient"].exists)
         assertPrivateContentHidden(in: app)
         retain("Pass & Play – covered while the AI plays", in: app)
 
@@ -107,6 +108,7 @@ final class PassAndPlayFlowTests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: timeout))
         XCTAssertTrue(app.scrollViews.firstMatch.frame.contains(message.frame))
         XCTAssertFalse(app.buttons["handoff.ready"].exists)
+        XCTAssertFalse(app.buttons["handoff.recipient"].exists)
         assertPrivateContentHidden(in: app)
         retain("Pass & Play – covered save recovery at maximum text", in: app)
 
@@ -128,7 +130,13 @@ final class PassAndPlayFlowTests: XCTestCase {
 
     func testBackgroundAndMainMenuRequireAHandOffWithoutMovingTheBoard() {
         let app = launchFixture("-qaPassAndPlayTrade")
-        claim("Player 1", in: app)
+        let card = app.buttons["handoff.recipient"]
+        assertNamed("handoff.recipient", player: "Player 1", in: app)
+        assertPrivateContentHidden(in: app)
+        // Touch the painted padding, away from the text, crest and separate confirmation button.
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.45)).tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: timeout))
+        assertNamed("game.local-turn", player: "Player 1", in: app)
         assertHandVisible(in: app)
         let board = app.otherElements["board.surface"]
         XCTAssertTrue(board.waitForExistence(timeout: timeout))
@@ -159,11 +167,7 @@ final class PassAndPlayFlowTests: XCTestCase {
     func testGuestsActualWinningCityShowsANamedUnratedResult() throws {
         let app = launchFixture("-qaPassAndPlayWin")
         claim("Player 2", in: app)
-        app.buttons["Build"].tap()
-        let city = app.buttons["build.city"]
-        XCTAssertTrue(city.waitForExistence(timeout: timeout) && city.isEnabled)
-        city.tap()
-        try place(settlementPrefix, in: app)
+        try place(settlementPrefix, in: app, capture: "Tap a settlement to preview its city upgrade")
 
         let winner = app.staticTexts["game-over.cutscene.winner"]
         XCTAssertTrue(winner.waitForExistence(timeout: 20))
@@ -189,7 +193,12 @@ final class PassAndPlayFlowTests: XCTestCase {
     func testDirectedTradeReturnsToTheProposerAfterTheOtherPersonAccepts() {
         let app = launchFixture("-qaPassAndPlayTrade")
         claim("Player 1", in: app)
-        sendDirectedTrade(in: app, capture: "Pass & Play – named recipient and directed trade terms")
+        composeDirectedTrade(in: app, askingGrain: 1)
+        let send = app.buttons["Send offer"]
+        XCTAssertTrue(send.isEnabled)
+        XCTAssertTrue(app.buttons["trade.recipient"].label.contains("Player 2"))
+        retain("Pass & Play – named recipient and directed trade terms", in: app)
+        send.tap()
 
         acknowledgeHandoff("Player 2", in: app, capture: "Pass & Play – private incoming trade handoff")
         assertNamed("incoming-trade.proposer", player: "Player 1", in: app)
@@ -206,73 +215,51 @@ final class PassAndPlayFlowTests: XCTestCase {
         retain("Pass & Play – trade accepted and control returned", in: app)
     }
 
-    func testUnaffordableDirectedTradeSurvivesResumeAndCanBeDeclined() {
+    func testUnfundedDirectedTradeStaysInTheEditorUntilCorrected() {
         let app = launchFixture("-qaPassAndPlayTrade")
         claim("Player 1", in: app)
-        sendDirectedTrade(in: app, askingGrain: 3)
-        assertNamed("handoff.recipient", player: "Player 2", in: app)
+        composeDirectedTrade(in: app, askingGrain: 3)
+        let send = app.buttons["Send offer"]
+        XCTAssertFalse(send.isEnabled)
+        XCTAssertTrue(app.staticTexts["trade.feedback"].label.contains("Player 2 can’t fill this offer"))
+        XCTAssertFalse(app.buttons["handoff.ready"].exists)
+        retain("Pass & Play – an unfunded offer stays with the proposer", in: app)
+        app.buttons["trade.want.remove.grain"].tap()
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
 
         coldResume(in: app)
-        acknowledgeHandoff("Player 2", in: app, capture: "Pass & Play – resumed offer stays private until its recipient claims")
-        let accept = app.buttons["incoming-trade.accept"]
-        if accept.waitForExistence(timeout: 2) {
-            XCTAssertEqual(app.staticTexts["incoming-trade.give"].label, "You give 3 Grain")
-        } else {
-            let review = app.buttons["incoming-trade.review"]
-            XCTAssertTrue(review.waitForExistence(timeout: timeout))
-            review.tap()
-            XCTAssertTrue(app.staticTexts["3 Grain"].waitForExistence(timeout: timeout))
-            XCTAssertTrue(review.waitForNonExistence(timeout: timeout))
-        }
+        acknowledgeHandoff("Player 2", in: app, capture: "Pass & Play – resumed offer stays private until claimed")
+        XCTAssertEqual(app.staticTexts["incoming-trade.give"].label, "You give 2 Grain")
         let decline = app.buttons["incoming-trade.reject"]
-        XCTAssertTrue(accept.waitForExistence(timeout: timeout) && !accept.isEnabled)
-        XCTAssertTrue(app.staticTexts["You don’t have the cards to accept."].exists)
-        XCTAssertTrue(decline.waitForExistence(timeout: timeout) && decline.isEnabled && decline.isHittable)
-        retain("Pass & Play – unaffordable offer can be declined", in: app)
+        XCTAssertTrue(decline.isEnabled && decline.isHittable)
+        XCTAssertTrue(app.buttons["incoming-trade.accept"].isEnabled)
         decline.tap()
 
         claim("Player 1", in: app)
         XCTAssertTrue(app.staticTexts["Player 2 declined the trade"].waitForExistence(timeout: timeout))
-        XCTAssertFalse(app.buttons["incoming-trade.accept"].exists)
-        assertHandVisible(in: app)
         XCTAssertEqual(resource("lumber", in: app), "2")
         XCTAssertEqual(resource("grain", in: app), "0")
-        retain("Pass & Play – trade declined and original hand preserved", in: app)
-
-        app.buttons["End Turn"].tap()
-        claim("Player 2", in: app)
-        assertHandVisible(in: app)
-        XCTAssertEqual(resource("grain", in: app), "2")
-        XCTAssertEqual(resource("lumber", in: app), "0")
     }
 
-    private func sendDirectedTrade(in app: XCUIApplication, askingGrain: Int = 1, capture: String? = nil) {
+    private func composeDirectedTrade(in app: XCUIApplication, askingGrain: Int) {
         app.buttons["Trade"].tap()
         let recipient = app.buttons["trade.recipient"]
         XCTAssertTrue(recipient.waitForExistence(timeout: timeout))
         recipient.tap()
         let player = app.buttons["Player 2"]
         XCTAssertTrue(player.waitForExistence(timeout: timeout))
-        if capture != nil { retain("Pass & Play – recipient picker shows the named player", in: app) }
         player.tap()
         app.buttons["trade.give.lumber"].tap()
         let grain = app.buttons["trade.want.grain"]
         for _ in 0..<askingGrain { grain.tap() }
         XCTAssertEqual(grain.value as? String, String(askingGrain))
-        let send = app.buttons["Send offer"]
-        XCTAssertTrue(send.exists && send.isEnabled)
-        let feedback = app.staticTexts["trade.feedback"]
-        XCTAssertTrue(feedback.waitForExistence(timeout: timeout))
-        XCTAssertTrue(feedback.label.contains("Player 2 can accept or decline"), feedback.label)
-        if let capture { retain(capture, in: app) }
-        send.tap()
     }
 
     func testPrivateCardReceiptSurvivesColdResumeBehindTheOwnersHandoff() {
         let app = launchFixture("-qaPassAndPlayDevCard")
         claim("Player 2", in: app)
-        app.buttons["Build"].tap()
-        let buy = app.buttons["build.dev-card"]
+        let buy = app.buttons["board.buy-dev-card"]
         XCTAssertTrue(buy.waitForExistence(timeout: timeout) && buy.isEnabled)
         buy.tap()
         let monopoly = app.staticTexts["dev-cards.detail.monopoly"]
@@ -429,15 +416,21 @@ final class PassAndPlayFlowTests: XCTestCase {
 
     private func assertClaimNearPrompt(in app: XCUIApplication) {
         let ready = app.buttons["handoff.ready"]
-        let prompt = app.staticTexts["Place your settlement and road."]
+        let prompt = app.buttons["handoff.recipient"]
         assertCoverControl(ready, in: app)
-        XCTAssertTrue(prompt.waitForExistence(timeout: timeout))
-        XCTAssertGreaterThanOrEqual(ready.frame.height, 71)
-        XCTAssertGreaterThanOrEqual(ready.frame.width, min(app.frame.width - 48, 320) - 1)
-        // Accessibility hit bounds can extend beyond the painted border inside a scroll view.
-        let distance = ready.frame.midY - prompt.frame.midY
-        XCTAssertGreaterThan(distance, 0)
-        XCTAssertLessThanOrEqual(distance, 105, "Claim must sit directly below the handoff prompt")
+        assertCoverControl(prompt, in: app)
+        let claim = ready.frame
+        let card = prompt.frame
+        XCTAssertEqual(claim.height, 72, accuracy: 1, "The action frame must follow its painted button")
+        XCTAssertEqual(claim.width, min(app.frame.width, 440) - 48, accuracy: 1)
+        XCTAssertEqual(claim.minX, card.minX, accuracy: 1)
+        XCTAssertEqual(claim.maxX, card.maxX, accuracy: 1)
+        XCTAssertEqual(claim.minY - card.maxY, 12, accuracy: 1, "The two controls must have a clear gap")
+        // Inside the old texture's overflow, below the real button. A tap here must keep the hand covered.
+        let below = ready.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 30))
+        below.tap()
+        XCTAssertTrue(ready.exists)
+        assertPrivateContentHidden(in: app)
     }
 
     private func claim(_ player: String, in app: XCUIApplication, capture: String? = nil) {
@@ -514,12 +507,13 @@ final class PassAndPlayFlowTests: XCTestCase {
         try place(roadPrefix, in: app)
     }
 
-    private func place(_ prefix: String, in app: XCUIApplication) throws {
+    private func place(_ prefix: String, in app: XCUIApplication, capture: String? = nil) throws {
         let available = targets(prefix, in: app)
         XCTAssertTrue(available.firstMatch.waitForExistence(timeout: timeout), "No legal \(prefix) target")
         let target = try XCTUnwrap(available.allElementsBoundByIndex.first(where: \.isHittable), prefix)
         target.tap()
         XCTAssertEqual(target.value as? String, "Selected")
+        if let capture { retain(capture, in: app) }
         confirmBoardDecision(in: app)
     }
 

@@ -275,36 +275,17 @@ final class GameplayBoundaryFlowTests: XCTestCase {
     /// the bots; the popup (its "Close" button, since the builder itself is
     /// swapped for a status banner once a bot has answered - see
     /// `TradePopupView.isShowingBotResponse`) must still be on screen
-    /// afterward. `-qaFastForwardToRollDice` doesn't guarantee which
-    /// resource the human ends up holding, so this reads the real hand back
-    /// via `human-resource.*` (same identifiers `assertHumanResources` uses)
-    /// rather than assuming one.
+    /// afterward. The seeded bank position also gives every CPU a funded trade response.
     func testTradePopupStaysOpenAfterProposingToBots() {
         continueAfterFailure = false
-        let app = launch(arguments: ["-qaAutoStart", "-qaFastForwardToRollDice"])
-
-        // The fixture autoplays setup, rolls, and resolves a possible seven,
-        // so it always yields on Trade/Build/End Turn rather than a disabled
-        // intermediate phase. Those are real paced moves, so wait on enabled
-        // rather than existence: the action row renders before main turn.
+        let app = launch(arguments: ["-qaAutoStart", "-qaBankTradePosition"])
         let tradeButton = app.buttons["Trade"]
         XCTAssertTrue(tradeButton.waitForExistence(timeout: 20))
-        let becameEnabled = expectation(for: NSPredicate(format: "isEnabled == true"),
-                                         evaluatedWith: tradeButton)
-        wait(for: [becameEnabled], timeout: 20)
         tradeButton.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5), "trade popup did not open")
 
-        let closeButton = app.buttons["Close"]
-        XCTAssertTrue(closeButton.waitForExistence(timeout: 5), "trade popup did not open")
-
-        guard let owned = ResourceName.allCases.first(where: { resourceCount($0, in: app) != "0" }) else {
-            XCTFail("human hand was empty after fast-forwarding to roll dice - cannot build an offer")
-            return
-        }
-        let wanted = ResourceName.allCases.first { $0 != owned }!
-
-        app.buttons["trade.give.\(owned.rawValue)"].tap()
-        app.buttons["trade.want.\(wanted.rawValue)"].tap()
+        app.buttons["trade.give.grain"].tap()
+        app.buttons["trade.want.ore"].tap()
 
         let propose = app.buttons["Propose to Bots"]
         XCTAssertTrue(propose.isEnabled)

@@ -240,16 +240,24 @@ struct BoardDecisionViewModelTests {
         #expect(model.state.players[actor.index].resources[.grain] == 0)
     }
 
-    @Test func paidCityStagesThenReplacesOnlyItsSettlementOnConfirm() throws {
+    @Test(arguments: [false, true])
+    func paidCityStagesThenReplacesOnlyItsSettlementOnConfirm(openBuildFirst: Bool) throws {
         let model = isolatedGameViewModel()
         let actor = model.humanPlayer
         let state = paidCityState(actor: actor)
         let originalSettlement = try #require(state.players[actor.index].settlements.first)
         model.replaceStateForTesting(state, humanSeat: actor)
         let before = model.state
-        #expect(model.beginBoardDecision(.buildCity))
+        if openBuildFirst {
+            #expect(model.beginBoardDecision(.buildCity))
+        } else {
+            let emptyVertex = try #require(state.board.onBoardVertices.first { $0 != originalSettlement })
+            #expect(!model.selectBoardTarget(.vertex(emptyVertex)))
+            #expect(model.boardDecisionPresentation == nil)
+        }
 
         #expect(model.selectBoardTarget(.vertex(originalSettlement)))
+        #expect(model.boardDecisionPresentation?.intent == .buildCity)
         #expect(model.state == before)
         #expect(model.confirmBoardDecision())
 

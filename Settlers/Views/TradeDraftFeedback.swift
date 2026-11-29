@@ -10,9 +10,27 @@ struct TradeDraftFeedback {
     let mode: Trading.DraftMode
     let player: PlayerID
     let state: GameState
+    enum Table {
+        case local(recipients: [PlayerID])
+        /// Only the recipient's total is public. A rejection applies to the
+        /// cards requested from that seat, regardless of the proposed payment.
+        case online(handSize: Int, rejectedRequest: [Resource: Int]?)
+    }
+    let table: Table
     var recipientName: String?
 
+    private var requestUnavailable: Bool {
+        guard !isBank, !give.isEmpty, !receive.isEmpty else { return false }
+        switch table {
+        case .local(let recipients):
+            return Trading.fundedRecipients(for: receive, among: recipients, in: state).isEmpty
+        case .online(let handSize, let rejected):
+            return receiveTotal > handSize || receive.values.contains { $0 > state.rules.bankPerResource } || receive == rejected
+        }
+    }
+
     var isBank: Bool { if case .bank = mode { true } else { false } }
+    var showsBankStock: Bool { if case .local = table { isBank } else { false } }
     var isPlayersTurn: Bool { state.phase.isMainTurn(of: player.index) }
     var giveTotal: Int { give.values.reduce(0, +) }
     var receiveTotal: Int { receive.values.reduce(0, +) }
@@ -23,11 +41,11 @@ struct TradeDraftFeedback {
         guard isPlayersTurn, !give.isEmpty, !receive.isEmpty,
               give.values.allSatisfy({ $0 > 0 }), receive.values.allSatisfy({ $0 > 0 }),
               structuralProblem == nil, missingHolding == nil else { return false }
-        return !isBank || bankProblem == nil
+        return isBank ? bankProblem == nil : !requestUnavailable
     }
 
     var hasProblem: Bool {
-        !isPlayersTurn || structuralProblem != nil || missingHolding != nil
+        !isPlayersTurn || structuralProblem != nil || missingHolding != nil || requestUnavailable
             || (isBank && missingStock != nil) || (isBank && unspentCredit < 0)
     }
 
@@ -62,6 +80,8 @@ struct TradeDraftFeedback {
         } else {
             if isBank {
                 guard unspentCredit > 0, receive[resource, default: 0] < stock(resource) else { return false }
+            } else if case .online(let handSize, _) = table {
+                guard receiveTotal < handSize, receive[resource, default: 0] < state.rules.bankPerResource else { return false }
             }
             proposedReceive[resource, default: 0] += 1
         }
@@ -87,19 +107,22 @@ struct TradeDraftFeedback {
     }
 
     private var playerMessage: String {
-        if give.isEmpty { return "Tap a square to choose what you give. Your remaining cards appear below each resource." }
-        if receive.isEmpty { return "Choose what you receive. Players can exchange any quantities." }
-        let terms = "Offer \(cards(giveTotal)) for \(cards(receiveTotal))."
-        if let recipientName { return "\(terms) \(recipientName) can accept or decline." }
-        return "\(terms) Each bot decides whether to accept."
+        if give.isEmpty { return "Choose a card to give." }
+        if receive.isEmpty { return "Choose a card to receive." }
+        if requestUnavailable {
+            return recipientName.map { "\($0) can’t fill this offer. Change the request or player." }
+                ?? "No AI player can fill this offer. Change your request."
+        }
+        return "Offer \(cards(giveTotal)) for \(cards(receiveTotal))."
     }
 
     private var bankMessage: String {
         if let resource = missingStock {
+            if !showsBankStock { return "Choose another resource to receive." }
             return "The bank has \(stock(resource)) \(name(resource)), but you selected \(receive[resource, default: 0]). Choose another resource or use minus."
         }
-        if give.isEmpty { return "Tap a square to give a bundle at your port rate, then choose what you receive." }
-        if unspentCredit > 0 { return "Choose \(unspentCredit) more \(unspentCredit == 1 ? "card" : "cards") to receive, or remove a give bundle." }
+        if give.isEmpty { return "Choose a resource to give at its bank rate." }
+        if unspentCredit > 0 { return "Choose \(unspentCredit) more \(unspentCredit == 1 ? "card" : "cards") to receive." }
         if unspentCredit < 0 { return "Remove \(-unspentCredit) from You receive, or add another give bundle." }
         if let bankProblem { return bankProblem.localizedDescription }
         return "Ready to trade \(cards(giveTotal)) for \(cards(receiveTotal))."

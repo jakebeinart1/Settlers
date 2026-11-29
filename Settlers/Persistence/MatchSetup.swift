@@ -82,6 +82,8 @@ public struct MatchSetup: Codable, Equatable, Sendable {
     /// A preference read live would swap every bot's brain mid-match on the
     /// next resume, which is a rule change disguised as a setting.
     public var difficulty: BotDifficulty
+    /// Only unsolicited offers from computer players. They still answer a person's offer.
+    public var allowsAITradeOffers = true
     /// Absent in old saves means the original Expert, not today's replacement.
     /// Realized matches and restarts retain this exact checkpoint identity.
     public var expertRevision: ExpertRevision
@@ -124,6 +126,7 @@ public struct MatchSetup: Codable, Equatable, Sendable {
         // Absent in every setup written before difficulty existed. Those games
         // were played against the heuristic and must resume against it.
         difficulty = try container.decodeIfPresent(BotDifficulty.self, forKey: .difficulty) ?? .default
+        allowsAITradeOffers = try container.decodeIfPresent(Bool.self, forKey: .allowsAITradeOffers) ?? true
         expertRevision = try container.decodeIfPresent(ExpertRevision.self, forKey: .expertRevision) ?? .legacy
         navalAIRevision = try container.decodeIfPresent(NavalPolicy.Revision.self, forKey: .navalAIRevision) ?? .legacyV1
         // Absent in every setup written before Conquest. Those were standard games.

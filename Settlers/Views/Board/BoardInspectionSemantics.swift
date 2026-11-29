@@ -73,21 +73,9 @@ struct BoardInspectionSemantics: View {
     }
 
     private func tileLabel(_ tile: Tile) -> String {
-        let contents: String
-        switch tile.kind {
-        case .resource(let resource):
-            contents = tile.numberToken.map { "\(resource.rawValue), number \($0)" } ?? resource.rawValue
-        case .desert:
-            contents = "Desert"
-        case .sea:
-            contents = "Sea"
-        case .resourceChoice:
-            contents = tile.numberToken.map { "Resource choice, number \($0)" } ?? "Resource choice"
-        case .fog:
-            contents = "Unexplored territory"
-        }
         let robber = tile.coordinate == state.board.robberTile ? ", blocked by the robber" : ""
-        return "\(contents) tile\(robber)"
+        let description = tile.boardAccessibilityDescription
+        return description.prefix(1).uppercased() + description.dropFirst() + robber
     }
 
     static func portLabel(_ port: CatanEngine.Port) -> String {
@@ -97,5 +85,21 @@ struct BoardInspectionSemantics: View {
         case .resource(let resource):
             return "Two \(resource.rawValue) for one port"
         }
+    }
+}
+
+extension Tile {
+    /// Announce the same public odds that the dots show. Fog and desert carry no token.
+    var boardAccessibilityDescription: String {
+        let name = switch kind {
+        case .resource(let resource): resource.rawValue
+        case .desert: "desert"
+        case .sea: "sea"
+        case .resourceChoice: "resource choice"
+        case .fog: "unexplored territory"
+        }
+        guard kind.produces, let numberToken else { return "\(name) tile" }
+        let ways = DiceOdds.pips(for: numberToken)
+        return "\(name) tile, number \(numberToken), \(ways) \(ways == 1 ? "chance" : "chances") in 36"
     }
 }

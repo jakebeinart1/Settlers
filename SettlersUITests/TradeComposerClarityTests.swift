@@ -29,6 +29,18 @@ final class TradeComposerClarityTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["2:1"].exists, "Bank rates do not govern player offers")
     }
 
+    func testUnaffordableRequestCannotBeSentAndCanBeCorrectedInPlace() {
+        let app = launch("-qaBankTradePosition")
+        app.buttons["Trade"].tap()
+        app.buttons["trade.give.grain"].tap()
+        app.buttons["trade.want.ore"].tap()
+        app.buttons["trade.want.ore"].tap()
+        XCTAssertFalse(app.buttons["Propose to Bots"].isEnabled)
+        XCTAssertTrue(app.staticTexts["trade.feedback"].label.contains("No AI player can fill"))
+        app.buttons["trade.want.remove.ore"].tap()
+        XCTAssertTrue(app.buttons["Propose to Bots"].isEnabled)
+    }
+
     func testSwitchingToBankRepairsAPartialBundleWithoutClearingTheOffer() {
         let app = launch("-qaBankTradePosition")
         app.buttons["Trade"].tap()
@@ -42,6 +54,18 @@ final class TradeComposerClarityTests: XCTestCase {
         XCTAssertEqual(app.buttons["trade.bank.get.ore"].value as? String, "1")
         XCTAssertTrue(app.buttons["Trade with Bank"].isEnabled)
         XCTAssertTrue(app.buttons["Close"].isHittable)
+        for id in ["trade.bank.give.grain", "trade.bank.give.remove.grain", "trade.bank.get.ore", "trade.bank.get.remove.ore"] {
+            let control = app.buttons[id]
+            XCTAssertTrue(control.isHittable && app.frame.contains(control.frame))
+            // XCTest reports a 44 pt SwiftUI frame as 43.9999847 on the 2× iPhone.
+            let tolerance: CGFloat = 0.001
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44 - tolerance)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44 - tolerance)
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Funded bank draft — give 2 Grain, receive 1 Ore"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testIncomingOfferNamesTheLocalPlayersExchangeWithoutAMarquee() {

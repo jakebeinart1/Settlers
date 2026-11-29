@@ -97,6 +97,24 @@ import Testing
     #expect(!Building.canBuildCity(otherVertex, for: p0, in: state))
 }
 
+@Test func directPurchasesRespectTurnOwnershipPaymentAndDeckSupply() throws {
+    var state = GameSetup.newGame(board: BoardGenerator.standard())
+    let owner = PlayerID(index: 1)
+    let rival = PlayerID(index: 0)
+    let settlement = try #require(state.board.onBoardVertices.sorted().first)
+    state.players[owner.index].settlements.insert(settlement)
+    state.players[owner.index].resources = [.ore: 3, .grain: 2, .wool: 1]
+    state.phase = .rollDice(playerIndex: owner.index)
+    #expect(RulesEngine.boardPurchases(for: owner, in: state).isEmpty)
+    state.phase = .mainTurn(playerIndex: owner.index)
+    #expect(RulesEngine.boardPurchases(for: rival, in: state).isEmpty)
+    #expect(RulesEngine.boardPurchases(for: owner, in: state) == [.buildCity(settlement), .buyDevCard])
+    state.players[owner.index].resources[.ore] = 1
+    #expect(RulesEngine.boardPurchases(for: owner, in: state) == [.buyDevCard])
+    state.devCardDeck = []
+    #expect(RulesEngine.boardPurchases(for: owner, in: state).isEmpty)
+}
+
 @Test func buildRoadDeductsCostAndReturnsResourcesToBank() throws {
     var state = GameSetup.newGame(board: BoardGenerator.standard())
     let p0 = PlayerID(index: 0)

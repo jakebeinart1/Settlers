@@ -57,7 +57,17 @@ struct PassAndPlayCover: View {
 
     private var prompt: some View {
         VStack(spacing: 12) {
-            heading
+            if let recipient, retryTitle == nil {
+                Button(action: onReady) {
+                    heading.contentShape([.interaction, .accessibility], Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Continue privately as \(recipient.displayName).")
+                .accessibilityFocused($isPromptFocused)
+                .accessibilityIdentifier(AccessibilityID.Handoff.recipient)
+            } else {
+                heading
+            }
             if claimBelowPrompt, let recipient {
                 claimButton(for: recipient)
             }
@@ -80,9 +90,6 @@ struct PassAndPlayCover: View {
                     .accessibilityHidden(true)
                 Text("Pass to \(recipient.displayName)")
                     .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isPromptFocused)
-                    .accessibilityIdentifier(AccessibilityID.Handoff.recipient)
             } else {
                 if !dynamicTypeSize.isAccessibilitySize {
                     Image(systemName: retryTitle == nil ? "hourglass" : "arrow.clockwise")
@@ -151,10 +158,15 @@ struct PassAndPlayCover: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 72)
-            .contentShape(Rectangle())
-            .background(PaintedChromeBackground(textureImageName: "button-fill-turn", cornerRadius: 12))
+            .contentShape([.interaction, .accessibility], Rectangle())
         }
         .buttonStyle(.plain)
+        // The texture aspect-fills beyond 72pt. Keep its uncropped bounds out of the control.
+        .background {
+            PaintedChromeBackground(textureImageName: "button-fill-turn", cornerRadius: 12)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .accessibilityLabel("I'm \(recipient.displayName). Continue privately.")
         .accessibilityIdentifier(AccessibilityID.Handoff.ready)
     }

@@ -97,11 +97,10 @@ struct OnlineMatchActions: View {
     private func tradeResponse(_ offer: TradeOffer) -> some View {
         let sent = offer.from == gameplay.viewer
         return VStack(spacing: 8) {
-            OnlineInformation(
-                title: sent ? "Trade awaiting response" : "Trade from \(name(offer.from))",
-                detail: sent ? "You give \(offer.give.onlineSummary). You receive \(offer.want.onlineSummary)."
-                    : "You give \(offer.want.onlineSummary). You receive \(offer.give.onlineSummary)."
-            )
+            OnlineInformation(title: sent ? "Trade awaiting response" : "Trade from \(name(offer.from))") {
+                offerTerms("You give", counts: sent ? offer.give : offer.want)
+                offerTerms("You receive", counts: sent ? offer.want : offer.give)
+            }
             ForEach([true, false], id: \.self) { accepted in
                 let move = GameMove.respondToTrade(offerID: offer.id, accept: accepted)
                 if moves.contains(move) {
@@ -110,6 +109,11 @@ struct OnlineMatchActions: View {
                 }
             }
         }
+    }
+
+    private func offerTerms(_ title: String, counts: [Resource: Int]) -> some View {
+        (Text("\(title) ") + ResourceText.list(counts))
+            .accessibilityLabel("\(title) \(IncomingTradeSummary.resources(counts))")
     }
 }
 
@@ -166,7 +170,8 @@ private enum OnlineBoardAction: String, CaseIterable, Identifiable {
 struct OnlineMoveEditorView: View {
     let editor: OnlineMoveEditor
     let gameplay: OnlineGameplayView
-    let position: OnlineMatchView
+    let rejectedOffer: TradeOffer?
+    let isOffline: Bool
     let name: (PlayerID) -> String
     let onClose: () -> Void
     let onSubmit: (GameMove) -> Void
@@ -184,30 +189,36 @@ struct OnlineMoveEditorView: View {
             default: resourceEditor
             }
         }
-        .onAppear { recipient = otherSeats.first }
+        .onChange(of: rejectedOffer, initial: true) { _, rejected in
+            guard editor == .trade else { return }
+            if let rejected {
+                give = rejected.give
+                receive = rejected.want
+                recipient = rejected.recipient
+            } else if recipient == nil { recipient = otherSeats.first }
+        }
     }
 
     private var resourceEditor: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if editor == .trade {
-                OnlinePicker(title: "Trade with", selection: $recipient) {
-                    ForEach(otherSeats, id: \.self) { Text(name($0)).tag(Optional($0)) }
+            if editor == .trade || editor == .bank {
+                if editor == .trade {
+                    OnlinePicker(title: "Offer to", selection: $recipient) {
+                        ForEach(otherSeats, id: \.self) { seat in
+                            let count = cardCount(for: seat)
+                            Text("\(name(seat)) · \(count) \(count == 1 ? "card" : "cards")").tag(Optional(seat))
+                        }
+                    }
                 }
-            }
-            Text(giveTitle).font(.system(.headline, design: .serif))
-            ForEach(Resource.allCases, id: \.self) { resource in
-                quantity(resource, in: $give, maximum: gameplay.resources[resource, default: 0])
-            }
-            if editor == .bank || editor == .trade {
-                Text("You receive").font(.system(.headline, design: .serif)).padding(.top, 6)
+                TradeDraftEditor(draft: tradeDraft, give: $give, receive: $receive)
+            } else {
+                Text(giveTitle).font(.system(.headline, design: .serif))
                 ForEach(Resource.allCases, id: \.self) { resource in
-                    let limit = editor == .bank ? gameplay.bank[resource, default: 0]
-                        : gameplay.boardPresentationState.rules.bankPerResource
-                    quantity(resource, in: $receive, maximum: limit)
+                    quantity(resource, in: $give, maximum: gameplay.resources[resource, default: 0])
                 }
             }
-            GoldRowButton(title: editor.title, systemImage: "checkmark.circle",
-                          iconColor: SettingsChrome.ornamentGold, isEnabled: composedMove != nil) {
+            GoldRowButton(title: editor.title, subtitle: isOffline ? "Reconnect to send" : nil, systemImage: "checkmark.circle",
+                          iconColor: SettingsChrome.ornamentGold, isEnabled: !isOffline && composedMove != nil) {
                 if let move = composedMove { onSubmit(move) }
             }
         }
@@ -222,7 +233,21 @@ struct OnlineMoveEditorView: View {
     }
 
     private var otherSeats: [PlayerID] {
-        gameplay.players.map(\.id).filter { $0 != gameplay.viewer }
+        gameplay.players.filter { $0.id != gameplay.viewer && $0.resourceCount > 0 }.map(\.id)
+    }
+
+    private func cardCount(for seat: PlayerID?) -> Int {
+        gameplay.players.first { $0.id == seat }?.resourceCount ?? 0
+    }
+
+    private var tradeDraft: TradeDraftFeedback {
+        let rejectedRequest = rejectedOffer?.recipient == recipient ? rejectedOffer?.want : nil
+        return TradeDraftFeedback(
+            give: give, receive: receive, mode: editor == .bank ? .bank : .players,
+            player: gameplay.viewer, state: gameplay.boardPresentationState,
+            table: .online(handSize: cardCount(for: recipient), rejectedRequest: rejectedRequest),
+            recipientName: recipient.map(name)
+        )
     }
 
     private var composedMove: GameMove? {
@@ -235,12 +260,9 @@ struct OnlineMoveEditorView: View {
             let valid = Conquest.isValidPayment(give, price: gameplay.armyPrice, hand: gameplay.resources)
             return valid ? .buyArmyCard(paying: give) : nil
         case .bank:
-            let valid = Trading.bankTradeProblem(give: give, get: receive, by: gameplay.viewer,
-                                                 state: gameplay.boardPresentationState) == nil
-            return valid ? .bankTrade(give: give, get: receive) : nil
+            return tradeDraft.canSubmit ? .bankTrade(give: give, get: receive) : nil
         case .trade:
-            guard let recipient, !give.isEmpty, !receive.isEmpty,
-                  Set(give.keys).isDisjoint(with: receive.keys) else { return nil }
+            guard let recipient, gameplay.canProposeTrade, tradeDraft.canSubmit else { return nil }
             return .proposeTrade(TradeOffer(from: gameplay.viewer, recipient: recipient, give: give, want: receive))
         default: return nil
         }
@@ -250,7 +272,10 @@ struct OnlineMoveEditorView: View {
         let value = Binding(get: { counts.wrappedValue[resource, default: 0] },
                             set: { counts.wrappedValue[resource] = $0 })
         return Stepper(value: value, in: 0 ... max(maximum, value.wrappedValue)) {
-            Text("\(resource.rawValue.capitalized) · \(value.wrappedValue)").monospacedDigit()
+            HStack(spacing: 6) {
+                ResourceIcon(resource: resource, size: 24)
+                Text("\(resource.rawValue.capitalized) · \(value.wrappedValue)").monospacedDigit()
+            }
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 44)
@@ -268,8 +293,12 @@ struct OnlineMoveEditorView: View {
                 }
             }
             ForEach(gameplay.legalMoves, id: \.self) { move in
-                if let title = move.onlineCardChoice {
-                    GoldRowButton(title: title, systemImage: "rectangle.stack", action: { onSubmit(move) })
+                switch move {
+                case .playMonopoly(let resource):
+                    resourceAction(move, title: "Monopoly · \(resource.rawValue.capitalized)", resources: [resource])
+                case .playYearOfPlenty(let first, let second):
+                    resourceAction(move, title: "Year of Plenty · \(first.rawValue.capitalized) and \(second.rawValue.capitalized)", resources: [first, second])
+                default: EmptyView()
                 }
             }
         }
@@ -280,10 +309,22 @@ struct OnlineMoveEditorView: View {
             Text("\(gameplay.harvestRemaining ?? 0) resources left to collect").font(.headline)
             ForEach(gameplay.legalMoves, id: \.self) { move in
                 if case .chooseResource(let resource) = move {
-                    GoldRowButton(title: "Collect \(resource.rawValue.capitalized)", systemImage: "leaf") { onSubmit(move) }
+                    resourceAction(move, title: "Collect \(resource.rawValue.capitalized)", resources: [resource])
                 }
             }
         }
+    }
+
+    private func resourceAction(_ move: GameMove, title: String, resources: [Resource]) -> some View {
+        GoldRowButton(title: title, systemImage: nil) {
+            HStack(spacing: 2) {
+                // Plenty can collect two of the same card. Each slot gets its own icon.
+                ForEach(resources.indices, id: \.self) { index in
+                    ResourceIcon(resource: resources[index], size: 24)
+                }
+            }
+            .accessibilityHidden(true)
+        } action: { onSubmit(move) }
     }
 
     private func deployEditor(_ tile: HexCoordinate) -> some View {
@@ -307,14 +348,6 @@ struct OnlineMoveEditorView: View {
     }
 }
 
-private extension [Resource: Int] {
-    var onlineSummary: String {
-        Resource.allCases.compactMap { resource in
-            self[resource].map { "\($0) \(resource.rawValue)" }
-        }.joined(separator: ", ")
-    }
-}
-
 extension DevCardType {
     var onlineTitle: String {
         switch self {
@@ -323,18 +356,6 @@ extension DevCardType {
         case .yearOfPlenty: "Year of Plenty"
         case .monopoly: "Monopoly"
         case .victoryPoint: "Victory Point"
-        }
-    }
-}
-
-private extension GameMove {
-    var onlineCardChoice: String? {
-        switch self {
-        case .playMonopoly(let resource):
-            "Monopoly · \(resource.rawValue.capitalized)"
-        case .playYearOfPlenty(let first, let second):
-            "Year of Plenty · \(first.rawValue.capitalized) and \(second.rawValue.capitalized)"
-        default: nil
         }
     }
 }

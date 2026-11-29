@@ -24,6 +24,13 @@ struct DevelopmentCardDisplayTests {
         #expect(Set(images).count == DevCardType.allCases.count)
     }
 
+    @Test func eachResourceHasDistinctBundledArtwork() throws {
+        let images = try Resource.allCases.map {
+            try #require(UIImage(named: CatanTheme.iconImageName(for: $0))?.pngData())
+        }
+        #expect(Set(images).count == Resource.allCases.count)
+    }
+
     @Test func mixedStackReportsReadyOnlyWhenEngineAllowsPlay() {
         let playable = item(status: .playable)
         #expect(DevCardDisplay.inventoryBadge(playable) == "1 READY · 1 NEW")
