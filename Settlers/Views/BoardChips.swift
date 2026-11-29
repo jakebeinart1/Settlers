@@ -74,17 +74,11 @@ extension GameView {
     /// summed total, since "the bank is out of ore" and "the bank is out of
     /// brick" are different, useful pieces of information a single number
     /// would hide.
-    var deckCountChip: some View {
+    func deckCountChip(canBuy: Bool, buy: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             ForEach(Resource.allCases, id: \.self) { resource in
                 VStack(spacing: 1) {
-                    // Rounded square, not a circle - matches the resource
-                    // swatches in `MainMenuView`'s title block and
-                    // `HumanPlayerPanel.resourceDot`, per Jake's ask to keep
-                    // one consistent shape for "a resource" across the app.
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(CatanTheme.color(for: resource))
-                        .frame(width: 10, height: 10)
+                    ResourceIcon(resource: resource, size: 14)
                     Text("\(state.bank[resource] ?? 0)")
                         .font(.system(size: 11, weight: .bold, design: .serif))
                 }
@@ -94,18 +88,27 @@ extension GameView {
                 .frame(height: 22)
                 .overlay(Color.white.opacity(0.3))
 
-            VStack(spacing: 1) {
-                Image(systemName: "sparkles.rectangle.stack.fill")
-                    .font(.system(size: 10))
-                Text("\(state.devCardDeck.count)")
-                    .font(.system(size: 11, weight: .bold, design: .serif))
+            Button(action: buy) {
+                VStack(spacing: 1) {
+                    Label("\(state.devCardDeck.count)", systemImage: "sparkles.rectangle.stack.fill")
+                    Text("Buy")
+                }
+                .font(.system(size: 11, weight: .bold, design: .serif))
+                .foregroundStyle(canBuy ? SettingsChrome.ornamentGold : .white.opacity(0.7))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(!canBuy)
+            .accessibilityLabel("Buy development card")
+            .accessibilityValue("\(state.devCardDeck.count) remaining")
+            .accessibilityHint("Costs one ore, one grain and one wool.")
+            .accessibilityIdentifier("board.buy-dev-card")
         }
         .foregroundStyle(.white)
         // Widened from 10 - Jake wanted more breathing room on either side
         // of the resource-count digits than the tight original fit gave.
         .padding(.horizontal, 18)
-        .padding(.vertical, 6)
         .background(PaintedChromeBackground(textureImageName: "bank-fill", cornerRadius: 10, notchScale: 1.0))
     }
 

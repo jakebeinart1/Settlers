@@ -13,7 +13,7 @@ struct DevCardResourceChoice: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                ResourceSquare(resource: resource, size: 28)
+                ResourceIcon(resource: resource, size: 28)
                     .overlay(alignment: .bottomTrailing) {
                         if isSelected {
                             Image(systemName: "checkmark.circle.fill")
@@ -93,7 +93,7 @@ struct DevCardPickSlot: View {
         if let resource {
             Button(action: onRemove) {
                 HStack(spacing: 6) {
-                    ResourceSquare(resource: resource, size: 20)
+                    ResourceIcon(resource: resource, size: 20)
                     Text(resource.rawValue.capitalized).font(.caption.weight(.semibold))
                     Spacer(minLength: 0)
                     Image(systemName: "minus.circle.fill").foregroundStyle(DevCardChrome.gold)

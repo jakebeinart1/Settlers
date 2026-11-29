@@ -90,10 +90,10 @@ extension GameViewModel {
                 let move = HeuristicPolicy(personality: .balanced, id: "qa-human").decide(observation, rng: &humanRNG)
                 step = try candidate.applyExternal(move, by: seat)
             } else {
-                guard let (seat, move) = candidate.decideNext() else {
+                guard let (seat, move) = candidate.decideTableMove(allowTradeProposals: allowsAITradeOffers) else {
                     throw QACompleteMatchFailure.stoppedBeforeGameOver
                 }
-                step = try candidate.commit(seat: seat, move: move)
+                step = try candidate.commitTableMove(move, by: seat)
             }
             try qaCommitStep(step, candidate: candidate)
             if acknowledgesCards { try qaAcknowledgeCards() }

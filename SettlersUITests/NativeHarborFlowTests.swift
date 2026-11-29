@@ -128,7 +128,7 @@ final class NativeHarborFlowTests: XCTestCase {
         app.buttons["Trade"].tap()
         XCTAssertTrue(app.buttons["Bank"].waitForExistence(timeout: Self.timeout))
         app.buttons["Bank"].tap()
-        XCTAssertTrue(app.buttons["trade.bank.give.lumber"].waitForExistence(timeout: Self.timeout))
+        XCTAssertTrue(app.buttons["trade.bank.get.ore"].waitForExistence(timeout: Self.timeout))
     }
 
     private func composeOneBundle(give: String, rate: Int, hand: [String: Int], in app: XCUIApplication) {
@@ -161,9 +161,14 @@ final class NativeHarborFlowTests: XCTestCase {
         XCTAssertEqual(try humanResources(in: app), hand, "The committed harbor exchange changed the wrong cards")
         openBank(in: app)
         XCTAssertEqual(try bankStock(in: app), bank, "The committed exchange must conserve the bank and hand")
-        XCTAssertEqual(app.staticTexts["trade.bank.rate.\(give)"].label, "\(rate):1", "The owned harbor rate did not survive")
         XCTAssertFalse(app.staticTexts["Trade complete"].exists, "Reopening must not reuse an old receipt")
-        XCTAssertEqual(app.buttons["trade.bank.give.\(give)"].value as? String, "0")
+        let giveButton = app.buttons["trade.bank.give.\(give)"]
+        if hand[give, default: 0] > 0 {
+            XCTAssertEqual(app.staticTexts["trade.bank.rate.\(give)"].label, "\(rate):1", "The owned harbor rate did not survive")
+            XCTAssertEqual(giveButton.value as? String, "0")
+        } else {
+            XCTAssertFalse(giveButton.exists)
+        }
         XCTAssertEqual(app.buttons["trade.bank.get.ore"].value as? String, "0")
         app.buttons["Close"].tap()
     }

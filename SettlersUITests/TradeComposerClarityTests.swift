@@ -54,6 +54,16 @@ final class TradeComposerClarityTests: XCTestCase {
         XCTAssertEqual(app.buttons["trade.bank.get.ore"].value as? String, "1")
         XCTAssertTrue(app.buttons["Trade with Bank"].isEnabled)
         XCTAssertTrue(app.buttons["Close"].isHittable)
+        for id in ["trade.bank.give.grain", "trade.bank.give.remove.grain", "trade.bank.get.ore", "trade.bank.get.remove.ore"] {
+            let control = app.buttons[id]
+            XCTAssertTrue(control.isHittable && app.frame.contains(control.frame))
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Funded bank draft — give 2 Grain, receive 1 Ore"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testIncomingOfferNamesTheLocalPlayersExchangeWithoutAMarquee() {

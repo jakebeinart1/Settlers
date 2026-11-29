@@ -6,6 +6,27 @@ import EmpiresOnline
 /// represents the host via the same real HTTP contract on a local QA server.
 @MainActor
 final class OnlineLoopbackFlowTests: XCTestCase {
+    func testHostCanDisableComputerOffersWhenCreatingAnOnlineTable() throws {
+        continueAfterFailure = false
+        let app = launchGuest(endpoint: try loopbackEndpoint())
+        try createAccount(in: app)
+        app.buttons["online.create"].tap()
+        let offers = app.switches["online.ai-trade-offers"]
+        let scroll = app.scrollViews.firstMatch
+        for _ in 0..<3 where !offers.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(offers.isHittable)
+        XCTAssertEqual(offers.value as? String, "1")
+        offers.tap()
+        XCTAssertEqual(offers.value as? String, "0")
+        capture("online-create-table-computer-offers-off", app: app)
+        let create = app.buttons["online.room-submit"]
+        for _ in 0..<3 where !create.isHittable { scroll.swipeUp() }
+        create.tap()
+        try require(app.staticTexts["online.invite-code"], in: app, step: "created table")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "AI trade offers: Off"))
+            .firstMatch.exists)
+    }
+
     func testGuestJoinsStartsAndResumesAnActualOnlineTable() async throws {
         continueAfterFailure = false
         let (app, room) = try await actingGuest(pace: .asynchronous)
@@ -78,6 +99,19 @@ final class OnlineLoopbackFlowTests: XCTestCase {
     }
 
     private func enterGuest(_ app: XCUIApplication, code: String) throws {
+        try createAccount(in: app)
+        let join = app.buttons["online.join"]
+        join.tap()
+        let invitation = app.textFields["online.invite-entry"]
+        try require(invitation, in: app, step: "invite entry")
+        invitation.tap()
+        invitation.typeText(code)
+        app.buttons["online.room-submit"].tap()
+        try require(app.staticTexts["online.invite-code"], in: app, step: "joined waiting room", timeout: 12)
+        capture("online-guest-lobby", app: app)
+    }
+
+    private func createAccount(in app: XCUIApplication) throws {
         let online = app.buttons["main-menu.online"]
         try require(online, in: app, step: "online menu")
         online.tap()
@@ -88,14 +122,6 @@ final class OnlineLoopbackFlowTests: XCTestCase {
         app.buttons["online.account.submit"].tap()
         let join = app.buttons["online.join"]
         try require(join, in: app, step: "account created", timeout: 15)
-        join.tap()
-        let invitation = app.textFields["online.invite-entry"]
-        try require(invitation, in: app, step: "invite entry")
-        invitation.tap()
-        invitation.typeText(code)
-        app.buttons["online.room-submit"].tap()
-        try require(app.staticTexts["online.invite-code"], in: app, step: "joined waiting room", timeout: 12)
-        capture("online-guest-lobby", app: app)
     }
 
     private func resumeGuest(_ app: XCUIApplication, match: UUID) throws {

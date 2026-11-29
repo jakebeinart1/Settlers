@@ -88,6 +88,7 @@
 		38C27CDC3380AB32A2AA53C6 /* CivilizationSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C25923598FA6B7BCAF62C5A /* CivilizationSettingsStore.swift */; };
 		3A888F497286DCE7C96CC5BC /* GameViewModel+RatingRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 379E8B6F5F6F3498046E73FF /* GameViewModel+RatingRecording.swift */; };
 		3AE70E58F1FCE1D8C3C0D4E8 /* PassAndPlayCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356C4FE713A92FA42402A1F0 /* PassAndPlayCover.swift */; };
+		3B472524FAA093A387AF26A9 /* BoardTokenArtworkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E22E3BFFEAA5402613A1623 /* BoardTokenArtworkTests.swift */; };
 		3B62B3E810E58200F2983839 /* CatanTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B89EE635B1E470682ED1D4B /* CatanTheme.swift */; };
 		3B7D2A23C2E2A1A031725EBE /* NavalHarborLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAAE377E3FB0E3796E128A4F /* NavalHarborLayer.swift */; };
 		3CDF053ED7509FFCB2D7CD01 /* LiveSyncRenameDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 536090C8886FFE72636B9160 /* LiveSyncRenameDetailTests.swift */; };
@@ -420,6 +421,7 @@
 		1C9D545B2A64159C8FF149F0 /* RatingPool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingPool.swift; sourceTree = "<group>"; };
 		1D49BB70E217EE0E627C1B59 /* EmpiresOnline */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EmpiresOnline; path = Packages/EmpiresOnline; sourceTree = SOURCE_ROOT; };
 		1E21004FB7C5F5948BEC71A9 /* SavedGameAvailability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedGameAvailability.swift; sourceTree = "<group>"; };
+		1E22E3BFFEAA5402613A1623 /* BoardTokenArtworkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardTokenArtworkTests.swift; sourceTree = "<group>"; };
 		1EAE8607EB0452626F9A092E /* CheckpointExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckpointExportTests.swift; sourceTree = "<group>"; };
 		1F5C0B1182DAC9A11A80D10D /* GameViewModel+QADevCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameViewModel+QADevCards.swift"; sourceTree = "<group>"; };
 		1F6B7C1967EDFFBBD8873DAC /* PacingPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacingPreferences.swift; sourceTree = "<group>"; };
@@ -799,6 +801,7 @@
 				45A122812CFE78D1726B5A3A /* BoardDecisionViewModelTests.swift */,
 				7A53ECD05D7E8073C7BEDC19 /* BoardFitTests.swift */,
 				56E4A8873ADD3D6574E7A3D3 /* BoardLayeringTests.swift */,
+				1E22E3BFFEAA5402613A1623 /* BoardTokenArtworkTests.swift */,
 				99A87B86850543E2C6721D01 /* BotDifficultyTests.swift */,
 				4BFB55A5F40B3FB6F4EE6E07 /* BotProgressTests.swift */,
 				E1B8CA524F487F6150A8F021 /* BuildActionPresentationTests.swift */,
@@ -1627,6 +1630,7 @@
 				B0677FA19846EE5018AE2166 /* BoardDecisionViewModelTests.swift in Sources */,
 				E3A6D0C733055C91F0E356FE /* BoardFitTests.swift in Sources */,
 				0C001867D26CBDBAA67CDC72 /* BoardLayeringTests.swift in Sources */,
+				3B472524FAA093A387AF26A9 /* BoardTokenArtworkTests.swift in Sources */,
 				3DFA472D04AA6869164E2F52 /* BotDifficultyTests.swift in Sources */,
 				8BF86B480998B4102CC2A78A /* BotProgressTests.swift in Sources */,
 				E57E5D87F6EA20F8888CD1F6 /* BuildActionPresentationTests.swift in Sources */,

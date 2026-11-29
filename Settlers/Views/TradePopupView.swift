@@ -136,7 +136,6 @@ public struct TradePopupView: View {
             } else if receipt == nil && !isShowingBotResponse {
                 actionButton
             }
-            GoldRowButton(title: receipt != nil ? "Close trade" : "Close", systemImage: "xmark", action: onDismiss)
         }
     }
 
@@ -154,12 +153,30 @@ public struct TradePopupView: View {
                 .foregroundStyle(CatanTheme.chipGold)
             Text("Trade").font(.title2.bold())
             Spacer(minLength: 0)
+            if receipt == nil, !isShowingBotResponse, !(give.isEmpty && want.isEmpty) {
+                Button(action: resetDraft) {
+                    Text("Clear")
+                        .font(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("trade.clear")
+            }
+            Button(action: onDismiss) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(receipt == nil ? "Close" : "Close trade")
         }
     }
 
     /// Height of a tab. Fixed rather than derived from the label, for the
     /// reason spelled out on `modePicker`.
-    private static let tabHeight: CGFloat = 42
+    @ScaledMetric(relativeTo: .subheadline) private var tabHeight: CGFloat = 44
 
     /// Segmented Players/Bank control.
     ///
@@ -199,7 +216,7 @@ public struct TradePopupView: View {
                     .font(.subheadline.bold())
                     .foregroundStyle(isSelected ? CatanTheme.chipGold : CatanTheme.onWaterText.opacity(0.8))
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.tabHeight)
+                    .frame(height: tabHeight)
                     // The whole cell is the target, not just the glyphs.
                     .contentShape(Rectangle())
                     .background {
@@ -214,10 +231,11 @@ public struct TradePopupView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(3)
-        .frame(height: Self.tabHeight + 6)
+        .frame(height: tabHeight + 6)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25)))
         // Explicit and horizontal-only. Without naming the animation, the
         // implicit one animated the layout change described above.
@@ -274,7 +292,7 @@ public struct TradePopupView: View {
     private var draftFeedback: TradeDraftFeedback {
         TradeDraftFeedback(give: give, receive: want, mode: mode == .bank ? .bank : .players,
                            player: viewModel.humanPlayer, state: viewModel.state,
-                           recipients: viewModel.tradeRecipients(for: recipient), recipientName: recipientName)
+                           table: .local(recipients: viewModel.tradeRecipients(for: recipient)), recipientName: recipientName)
     }
 
     /// Both trade modes edit the same two local-perspective piles. Bank changes
@@ -282,78 +300,27 @@ public struct TradePopupView: View {
     private var tradeBuilder: some View {
         VStack(alignment: .leading, spacing: 12) {
             if mode == .players, !localRecipients.isEmpty { recipientPicker }
-            builderTools
-            if mode == .bank, isShowingBankHelp {
-                Text("One give bundle buys one card. Your ports set each rate. Tap a square to add; minus removes a bundle.")
-                    .font(.caption)
-                    .foregroundStyle(CatanTheme.onWaterText.opacity(0.8))
-                    .fixedSize(horizontal: false, vertical: true)
+            TradeDraftEditor(draft: draftFeedback, give: $give, receive: $want) {
+                errorMessage = nil
             }
-            TradeResourceRow(draft: draftFeedback, isGive: true,
-                             onAdd: { add($0, toGive: true) }, onRemove: { remove($0, fromGive: true) })
-            Divider().overlay(CatanTheme.chipGold.opacity(0.4))
-            TradeResourceRow(draft: draftFeedback, isGive: false,
-                             onAdd: { add($0, toGive: false) }, onRemove: { remove($0, fromGive: false) })
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: draftFeedback.canSubmit ? "checkmark.circle"
-                      : draftFeedback.hasProblem ? "exclamationmark.circle" : "info.circle")
-                    .accessibilityHidden(true)
-                Text(draftFeedback.message)
-                    .accessibilityIdentifier("trade.feedback")
-            }
-            .font(.caption)
-            .foregroundStyle(draftFeedback.hasProblem ? Self.problemColor : CatanTheme.onWaterText)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-        }
-    }
-
-    private var builderTools: some View {
-        HStack(spacing: 8) {
             if mode == .bank {
                 Button { isShowingBankHelp.toggle() } label: {
                     Label("Bank rates", systemImage: "info.circle")
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(CatanTheme.chipGold)
                 .accessibilityLabel("How bank trading works")
-            } else {
-                Text("Tap a square to add. Minus removes.")
-                    .foregroundStyle(CatanTheme.onWaterText.opacity(0.8))
+                .accessibilityValue(isShowingBankHelp ? "Expanded" : "Collapsed")
+                if isShowingBankHelp {
+                    Text("Each full bundle buys one card. A matching port trades 2 for 1, a 3:1 port trades 3 for 1, and the bank’s usual rate is 4 for 1.")
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Spacer(minLength: 4)
-            Button("Clear") {
-                give = [:]
-                want = [:]
-                errorMessage = nil
-            }
-            .disabled(give.isEmpty && want.isEmpty)
-            .accessibilityIdentifier("trade.clear")
         }
-        .font(.caption)
-        .foregroundStyle(CatanTheme.chipGold)
-        .buttonStyle(.plain)
-        .frame(minHeight: 32)
-    }
-
-    private func add(_ resource: Resource, toGive: Bool) {
-        guard draftFeedback.canAdd(resource, toGive: toGive) else { return }
-        let step = draftFeedback.addStep(resource)
-        if toGive {
-            give[resource, default: 0] += step
-        } else {
-            want[resource, default: 0] += 1
-        }
-        errorMessage = nil
-    }
-
-    private func remove(_ resource: Resource, fromGive: Bool) {
-        if fromGive {
-            let remaining = give[resource, default: 0] - draftFeedback.removeStep(resource)
-            give[resource] = remaining > 0 ? remaining : nil
-        } else {
-            let remaining = want[resource, default: 0] - 1
-            want[resource] = remaining > 0 ? remaining : nil
-        }
-        errorMessage = nil
     }
 
     // MARK: - The one action for the current mode
@@ -365,6 +332,8 @@ public struct TradePopupView: View {
             GoldRowButton(
                 title: recipient == nil ? "Propose to Bots" : "Send offer",
                 systemImage: recipient == nil ? "person.2.fill" : "paperplane.fill",
+                iconColor: CatanTheme.chipGold,
+                disabledTitleOpacity: 0.55,
                 isEnabled: draftFeedback.canSubmit && (recipient != nil || viewModel.hasBotSeats),
                 action: proposeTrade
             )
@@ -374,6 +343,7 @@ public struct TradePopupView: View {
                 systemImage: "building.columns.fill",
                 iconColor: Self.bankGold,
                 titleColor: Self.bankGold,
+                disabledTitleOpacity: 0.55,
                 isEnabled: draftFeedback.canSubmit
             ) {
                 perform(.bankTrade(give: give, get: want))

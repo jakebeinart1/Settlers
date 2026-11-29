@@ -137,14 +137,18 @@ final class TradeRedesignFlowTests: XCTestCase {
     private func assertEmptyDraft(prefix: String, receiveSide: String, in app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Trade complete"].waitForNonExistence(timeout: Timing.transition))
         for resource in Self.resources {
-            assertQuantity("\(prefix).give.\(resource)", equals: "0", in: app)
+            if ["grain", "ore"].contains(resource) {
+                assertQuantity("\(prefix).give.\(resource)", equals: "0", in: app)
+            } else {
+                XCTAssertFalse(app.buttons["\(prefix).give.\(resource)"].exists)
+            }
             assertQuantity("\(prefix).\(receiveSide).\(resource)", equals: "0", in: app)
-            XCTAssertFalse(app.buttons["\(prefix).give.remove.\(resource)"].isEnabled)
-            XCTAssertFalse(app.buttons["\(prefix).\(receiveSide).remove.\(resource)"].isEnabled)
+            XCTAssertFalse(app.buttons["\(prefix).give.remove.\(resource)"].exists)
+            XCTAssertFalse(app.buttons["\(prefix).\(receiveSide).remove.\(resource)"].exists)
         }
         let action = prefix == "trade.bank" ? "Trade with Bank" : "Propose to Bots"
         XCTAssertFalse(app.buttons[action].isEnabled, "Trade again must not leave a submittable stale draft")
-        XCTAssertFalse(app.buttons["trade.clear"].isEnabled)
+        XCTAssertFalse(app.buttons["trade.clear"].exists)
     }
 
     private func assertBankReceipt(gave: String, received: String, in app: XCUIApplication) {

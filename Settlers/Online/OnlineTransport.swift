@@ -95,6 +95,19 @@ enum OnlineClientError: LocalizedError {
 struct OnlineSecureStore {
     let endpoint: URL
 
+    func matchEntries<Value: Decodable>(_ type: Value.Type, key: String) throws -> [UUID: Value] {
+        guard let data = try read(key) else { return [:] }
+        return try JSONDecoder().decode([UUID: Value].self, from: data)
+    }
+
+    func saveMatchEntries<Value: Encodable>(_ entries: [UUID: Value], key: String) throws {
+        if entries.isEmpty {
+            try remove(key)
+        } else {
+            try write(JSONEncoder().encode(entries), key: key)
+        }
+    }
+
     func read(_ key: String) throws -> Data? {
         var query = attributes(for: key)
         query[kSecReturnData as String] = true
@@ -156,4 +169,7 @@ enum OnlineStorageKey {
     static let bearer = "bearer"
     static let submission = "pending-move"
     static let installation = "push-installation"
+
+    static func cardReveals(for accountID: UUID) -> String { "card-reveals.\(accountID.uuidString)" }
+    static func rejectedOffers(for accountID: UUID) -> String { "rejected-offers.\(accountID.uuidString)" }
 }

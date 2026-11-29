@@ -457,8 +457,25 @@ public struct GameSession: Sendable {
     /// decide to do until it knows what the bot chose. **Advances `policyRNG`,
     /// so a decision taken must be committed**, or the sequence diverges from
     /// a replay of the same seed.
-    public mutating func decideNext(allowTradeProposals: Bool = true) -> (seat: PlayerID, move: GameMove)? {
-        guard let decision = decideNextDetailed(allowTradeProposals: allowTradeProposals) else { return nil }
+    public mutating func decideNext() -> (seat: PlayerID, move: GameMove)? {
+        guard let decision = decideNextDetailed() else { return nil }
+        return (decision.seat, decision.move)
+    }
+
+    /// At a player table, only start a negotiation when someone can pay.
+    /// A blocked proposal is discarded before it can spend policy randomness
+    /// or produce a logged action. Queued answers use their original decision.
+    public mutating func decideTableMove(allowTradeProposals: Bool) -> (seat: PlayerID, move: GameMove)? {
+        var candidate = self
+        guard let decision = candidate.decideNextDetailed(allowTradeProposals: allowTradeProposals) else { return nil }
+        if case .proposeTrade(let offer) = decision.move {
+            let others = state.players.map(\.id).filter(offer.canRespond)
+            if Trading.fundedRecipients(for: offer.want, among: others, in: state).isEmpty {
+                guard let next = decideNextDetailed(allowTradeProposals: false) else { return nil }
+                return (next.seat, next.move)
+            }
+        }
+        self = candidate
         return (decision.seat, decision.move)
     }
 
@@ -502,12 +519,16 @@ public struct GameSession: Sendable {
 
     /// Applies a move a policy chose.
     public mutating func commit(seat: PlayerID, move: GameMove) throws -> Step {
+        try commit(seat: seat, move: move, tradeAudience: nil)
+    }
+
+    private mutating func commit(seat: PlayerID, move: GameMove, tradeAudience: Set<PlayerID>?) throws -> Step {
         lastPolicyDecisions = []
         let stateBefore = state
         let result = try RulesEngine.applyReportingPrivateEvents(move, by: seat, to: &state)
         recordInLedgers(result.events, stateBefore: stateBefore)
         recordAction(by: seat, move: move)
-        maintainTradeQueue(after: move, by: seat)
+        maintainTradeQueue(after: move, by: seat, tradeAudience: tradeAudience)
         return Step(actor: seat, move: move, events: result.events, privateEvents: result.privateEvents)
     }
 
@@ -533,10 +554,15 @@ public struct GameSession: Sendable {
     /// Historical sessions still replay through `applyExternal`, including unfunded offers.
     public mutating func submitTrade(_ offer: TradeOffer, by seat: PlayerID, to candidates: [PlayerID]) throws -> Step {
         let recipients = candidates.filter(offer.canRespond)
-        guard !Trading.fundedRecipients(for: offer.want, among: recipients, in: state).isEmpty else {
-            throw MoveError.invalidTradeTarget
-        }
-        return try applyExternal(.proposeTrade(offer), by: seat)
+        let funded = Trading.fundedRecipients(for: offer.want, among: recipients, in: state)
+        guard !funded.isEmpty else { throw MoveError.invalidTradeTarget }
+        return try commit(seat: seat, move: .proposeTrade(offer), tradeAudience: Set(funded))
+    }
+
+    /// Player-table proposals ask only seats that can supply the full request.
+    public mutating func commitTableMove(_ move: GameMove, by seat: PlayerID) throws -> Step {
+        if case .proposeTrade(let offer) = move { return try submitTrade(offer, by: seat, to: state.players.map(\.id)) }
+        return try commit(seat: seat, move: move)
     }
 
     /// Accept a live bot proposal with equal odds for every willing recipient.
@@ -573,7 +599,8 @@ public struct GameSession: Sendable {
     }
 
     private mutating func competingTradeDecisions(to offer: TradeOffer) -> [Decision] {
-        state.players.map(\.id).sorted().filter { $0 != offer.from && policies[$0] != nil }.compactMap { seat in
+        let candidates = policies.keys.sorted().filter(offer.canRespond)
+        return Trading.fundedRecipients(for: offer.want, among: candidates, in: state).compactMap { seat in
             if let queued = queuedTradeResponse, queued.seat == seat,
                case .respondToTrade(let offerID, _) = queued.move, offerID == offer.id {
                 return queued
@@ -645,11 +672,11 @@ public struct GameSession: Sendable {
 
     /// A cached reply belongs to one exact observation. External play may change that
     /// position or consume its offer, so it must use the same lifecycle as a policy move.
-    private mutating func maintainTradeQueue(after move: GameMove, by seat: PlayerID) {
+    private mutating func maintainTradeQueue(after move: GameMove, by seat: PlayerID, tradeAudience: Set<PlayerID>?) {
         let previous = queuedTradeResponse
         queuedTradeResponse = nil
         if case .proposeTrade(let offer) = move {
-            queueAutomatedResponse(to: offer)
+            queueAutomatedResponse(to: offer, audience: tradeAudience)
             return
         }
         guard let previous, !(previous.seat == seat && previous.move == move),
@@ -658,17 +685,18 @@ public struct GameSession: Sendable {
         queueAutomatedResponse(to: offer)
     }
 
-    private mutating func queueAutomatedResponse(to offer: TradeOffer) {
+    private mutating func queueAutomatedResponse(to offer: TradeOffer, audience: Set<PlayerID>? = nil) {
         // A legal winning move can leave an offer pending. Preserve that
         // terminal state without sampling policies or queuing another actor.
         if case .gameOver = state.phase { return }
-        let externalCanAnswer = state.players.map(\.id).contains {
+        let candidates = state.players.map(\.id).filter { audience?.contains($0) ?? true }
+        let externalCanAnswer = candidates.contains {
             policies[$0] == nil && offer.canRespond($0)
                 && (offer.recipient != nil || Trading.bothSidesCanHonour(offer, responder: $0, state: state))
         }
         guard !externalCanAnswer else { return }
 
-        let responders = state.players.map(\.id).sorted().filter {
+        let responders = candidates.sorted().filter {
             offer.canRespond($0) && policies[$0] != nil
         }
         var firstRejection: Decision?

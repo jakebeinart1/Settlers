@@ -8,6 +8,42 @@ struct OnlineGameplayTests {
     private let guest = PlayerID(index: 1)
     private let other = PlayerID(index: 2)
 
+    @Test func purchaseReceiptNamesTheOriginalCardOnlyToItsBuyerAfterRestart() throws {
+        var state = seededState()
+        state.phase = .mainTurn(playerIndex: host.index)
+        deal([.ore: 2, .grain: 2, .wool: 2], to: host, in: &state)
+        state.devCardDeck = [.monopoly, .knight]
+        let date = Date()
+        let accounts = [UUID(), UUID(), UUID()]
+        let configuration = OnlineConfiguration(pace: .asynchronous, mode: .classic, rules: .standard, aiSeats: [nil, nil, nil])
+        var room = StoredOnlineRoom(id: UUID(), code: "23456789AB", createdAt: date, hostID: accounts[0],
+                                    configuration: configuration, seats: accounts.map { StoredOnlineSeat(role: .human, accountID: $0) })
+        room.status = .playing
+        room.commit(try restored(state), at: date)
+        var database = OnlineDatabase(rooms: [room.id: room])
+        let decision = try #require(room.decisions.first?.action.id)
+        let command = OnlineCommand(decisionID: decision, revision: room.revision, move: .buyDevCard)
+        let request = OnlineRequest.submit(matchID: room.id, command: command)
+        guard case .match(let first) = try database.handleChange(request, account: accounts[0], at: date) else {
+            Issue.record("Expected purchase acknowledgement")
+            return
+        }
+        #expect(first.purchasedDevCard == .monopoly)
+        let another = OnlineCommand(decisionID: decision, revision: first.revision, move: .buyDevCard)
+        _ = try database.handleChange(.submit(matchID: room.id, command: another), account: accounts[0], at: date)
+        database = try JSONDecoder().decode(OnlineDatabase.self, from: JSONEncoder().encode(database))
+        guard case .match(let retry) = try database.handleChange(request, account: accounts[0], at: date) else {
+            Issue.record("Expected replay acknowledgement")
+            return
+        }
+        #expect(retry.purchasedDevCard == .monopoly)
+        #expect(retry.revision == first.revision + 1)
+        #expect(retry.gameplay?.devCards == [.monopoly, .knight])
+        #expect(try database.view(room.id, for: accounts[0], at: date).purchasedDevCard == nil)
+        #expect(try database.view(room.id, for: accounts[1], at: date).purchasedDevCard == nil)
+        #expect(throws: OnlineError.conflict) { try database.handleChange(request, account: accounts[1], at: date) }
+    }
+
     @Test func actorScopeProtectsSetupAndTracksSnakeRound() throws {
         var game = try makeGame()
         for seat in [host, guest, other] {
@@ -236,6 +272,17 @@ struct OnlineGameplayTests {
         try game.advanceBot(for: other)
         #expect(game.actors == [host] && game.view(for: host).tradeOffer == nil)
         #expect(game.view(for: host).resources[.wool] == 1)
+    }
+
+    @Test func cpuContinuesItsTurnWhenNobodyCanFundItsPreferredOffer() throws {
+        var state = seededState()
+        state.phase = .mainTurn(playerIndex: other.index)
+        deal([.brick: 1, .grain: 1, .wool: 3], to: other, in: &state)
+        var game = try restored(state, allowsAITradeOffers: true)
+        try game.replaceWithBot(other)
+        try game.advanceBot(for: other)
+        #expect(game.turnOwner == host && game.actors == [host])
+        #expect(game.view(for: guest).tradeOffer == nil && game.view(for: host).tradeOffer == nil)
     }
 
     private func seededState(variant: GameVariant = .standard) -> GameState {

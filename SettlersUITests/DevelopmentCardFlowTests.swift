@@ -6,15 +6,11 @@ final class DevelopmentCardFlowTests: XCTestCase {
     func testPurchaseRevealsExactCardAndAcknowledgementSurvivesRelaunch() {
         continueAfterFailure = false
         let app = launchReset(arguments: ["-qaAutoStart", "-qaDevCardPurchase"])
-        let build = app.buttons["Build"]
-        XCTAssertTrue(build.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: build)
+        let buy = app.buttons["board.buy-dev-card"]
+        XCTAssertTrue(buy.waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: buy)
         waitForExpectations(timeout: 5)
 
-        build.tap()
-        let buy = app.buttons["build.dev-card"]
-        XCTAssertTrue(buy.waitForExistence(timeout: 2))
-        XCTAssertTrue(buy.isEnabled)
         buy.tap()
 
         XCTAssertTrue(app.otherElements["dev-cards.overlay"].waitForExistence(timeout: 3))

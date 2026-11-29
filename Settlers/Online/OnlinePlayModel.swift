@@ -38,6 +38,8 @@ final class OnlinePlayModel {
     @ObservationIgnored private let storage: OnlineSecureStore?
     private var bearer: String?
     private var pending: OnlineSubmission?
+    private var cardReveals: [UUID: DevCardType] = [:]
+    private var rejectedOffers: [UUID: OnlineSubmission] = [:]
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var isPolling = false
     @ObservationIgnored private var restored = false
@@ -114,8 +116,13 @@ final class OnlinePlayModel {
         await performAccountExit {
             try await OnlineDeviceRegistrar.shared.whilePaused {
                 try requireOK(await send(.deleteAccount))
+                let deletedID = account?.id
                 invalidateSessionView()
                 try clearSession()
+                if let deletedID {
+                    try requireStorage().remove(OnlineStorageKey.cardReveals(for: deletedID))
+                    try requireStorage().remove(OnlineStorageKey.rejectedOffers(for: deletedID))
+                }
             }
         }
     }
@@ -169,6 +176,7 @@ final class OnlinePlayModel {
 
     func submit(_ move: GameMove, in position: OnlineMatchView) async {
         guard let account, match?.id == position.id, match?.revision == position.revision,
+              purchasedCard(in: position) == nil,
               let viewer = position.gameplay?.viewer, pending == nil, !isWorking, !isOffline,
               let action = action(for: move, player: viewer, in: position) else { return }
         let command = OnlineCommand(decisionID: action.id, revision: position.revision, move: move)
@@ -193,6 +201,13 @@ final class OnlinePlayModel {
     func retrySubmission() async {
         guard let submission = pending, submission.accountID == account?.id else { return }
         await perform {
+            // A crash can leave both the saved rejection and its pending command.
+            // Settle it locally even if the recipient can now afford the trade.
+            if rejectedOffers[submission.matchID]?.command == submission.command {
+                try clearSubmission()
+                return
+            }
+            try forgetRejectedOffer(in: submission.matchID)
             do {
                 let response = try await send(.submit(matchID: submission.matchID, command: submission.command))
                 guard case .match(let position) = response,
@@ -200,11 +215,20 @@ final class OnlinePlayModel {
                       position.acknowledgedCommandID == submission.command.id else {
                     throw OnlineClientError.unexpectedResponse
                 }
+                try recordPurchasedCard(in: position, for: submission)
                 try clearSubmission()
                 // A notification or Your Games may have opened another match.
                 // A receipt settles the durable command without changing navigation.
                 if match?.id == submission.matchID { try consume(response) }
             } catch let error as OnlineClientError where error.definitelyRejected {
+                if case .rejected(400, .recipientCannotSupply) = error,
+                   case .proposeTrade = submission.command.move, account?.id == submission.accountID {
+                    var updated = rejectedOffers
+                    updated[submission.matchID] = submission
+                    try storeRejectedOffers(updated, for: submission.accountID)
+                    try clearSubmission()
+                    return
+                }
                 try clearSubmission()
                 if case .rejected(401, _) = error { throw error }
                 if match?.id == submission.matchID {
@@ -214,6 +238,70 @@ final class OnlinePlayModel {
                 message = "A pending move in another match was not accepted. Open that match to see its current position."
             }
         }
+    }
+
+    func rejectedOffer(in position: OnlineMatchView) -> TradeOffer? {
+        guard match?.id == position.id, let submission = rejectedOffers[position.id], submission.matchID == position.id,
+              submission.accountID == account?.id, case .proposeTrade(let offer) = submission.command.move,
+              position.viewer == offer.from, position.gameplay?.canProposeTrade == true,
+              position.pending.contains(where: { $0.seat == offer.from && $0.id == submission.command.decisionID })
+        else { return nil }
+        return offer
+    }
+
+    func dismissRejectedOffer(_ offerID: UUID, in position: OnlineMatchView) {
+        guard let current = match, current.id == position.id, rejectedOffer(in: current)?.id == offerID else { return }
+        do {
+            try forgetRejectedOffer(in: position.id)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func storeRejectedOffers(_ updated: [UUID: OnlineSubmission], for accountID: UUID) throws {
+        try requireStorage().saveMatchEntries(updated, key: OnlineStorageKey.rejectedOffers(for: accountID))
+        rejectedOffers = updated
+    }
+
+    private func forgetRejectedOffer(in matchID: UUID) throws {
+        guard let rejected = rejectedOffers[matchID], rejected.accountID == account?.id else { return }
+        if pending?.command == rejected.command { try clearSubmission() }
+        var updated = rejectedOffers
+        updated.removeValue(forKey: matchID)
+        try storeRejectedOffers(updated, for: rejected.accountID)
+    }
+
+    func purchasedCard(in position: OnlineMatchView) -> DevCardType? {
+        guard account != nil, match?.id == position.id else { return nil }
+        return cardReveals[position.id]
+    }
+
+    func dismissPurchasedCard(in position: OnlineMatchView) {
+        guard let account, purchasedCard(in: position) != nil else { return }
+        do {
+            try storeReveals(cardReveals.filter { $0.key != position.id }, for: account.id)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    /// Save the private result before removing the durable command. A lost
+    /// response or a crash between writes can then safely replay the purchase.
+    private func recordPurchasedCard(in position: OnlineMatchView, for submission: OnlineSubmission) throws {
+        guard submission.command.move == .buyDevCard else { return }
+        // Older authorities returned only the buyer's ordered private hand.
+        // Its last draw identifies this command only at its exact commit revision.
+        let immediateDraw = position.revision - 1 == submission.command.revision
+            ? position.gameplay?.devCardsBoughtThisTurn.last : nil
+        guard let card = position.purchasedDevCard ?? immediateDraw else { return }
+        var updated = cardReveals
+        updated[position.id] = card
+        try storeReveals(updated, for: submission.accountID)
+    }
+
+    private func storeReveals(_ updated: [UUID: DevCardType], for accountID: UUID) throws {
+        try requireStorage().saveMatchEntries(updated, key: OnlineStorageKey.cardReveals(for: accountID))
+        cardReveals = updated
     }
 
     private func action(for move: GameMove, player: PlayerID, in position: OnlineMatchView) -> OnlinePendingAction? {
@@ -251,7 +339,11 @@ final class OnlinePlayModel {
 
     private func storeProfile(_ profile: OnlineAccount, key: String, changedAccount: Bool) throws {
         let storage = try requireStorage()
-        if changedAccount { try storage.remove(OnlineStorageKey.submission) }
+        let reveals = try storage.matchEntries(DevCardType.self, key: OnlineStorageKey.cardReveals(for: profile.id))
+        let offers = try storage.matchEntries(OnlineSubmission.self, key: OnlineStorageKey.rejectedOffers(for: profile.id))
+        if changedAccount {
+            try storage.remove(OnlineStorageKey.submission)
+        }
         pending = nil
         if let data = try storage.read(OnlineStorageKey.submission) {
             let saved = try JSONDecoder().decode(OnlineSubmission.self, from: data)
@@ -259,6 +351,8 @@ final class OnlinePlayModel {
         }
         try storage.write(Data(key.utf8), key: OnlineStorageKey.bearer)
         bearer = key
+        cardReveals = reveals
+        rejectedOffers = offers
         account = profile
         needsRecovery = false
     }
@@ -316,9 +410,16 @@ final class OnlinePlayModel {
 
     private func consume(_ response: OnlineResponse) throws {
         switch response {
-        case .games(let list): games = list
+        case .games(let list):
+            games = list
+            for id in rejectedOffers.keys where !list.contains(where: { $0.id == id && $0.status == .playing && $0.needsYou }) {
+                try forgetRejectedOffer(in: id)
+            }
         case .match(let position):
             match = position
+            if rejectedOffers[position.id] != nil, rejectedOffer(in: position) == nil {
+                try forgetRejectedOffer(in: position.id)
+            }
             receivedAt = ContinuousClock.now
         case .ok: break
         case .account: throw OnlineClientError.unexpectedResponse
@@ -343,7 +444,9 @@ final class OnlinePlayModel {
         account = nil
         match = nil
         games = []
+        cardReveals.removeAll()
         pending = nil
+        rejectedOffers.removeAll()
         nextSubmissionRetry = nil
         needsRecovery = true
     }

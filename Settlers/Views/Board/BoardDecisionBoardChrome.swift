@@ -175,7 +175,7 @@ private struct BoardDecisionPieceGlyph: View {
         case .city:
             CivilizationBadge(civilization: civilization, isCity: true, size: size)
         case .robber:
-            robberGlyph
+            RobberPiece(size: size)
         case .army:
             armyGlyph
         case .ship:
@@ -215,22 +215,20 @@ private struct BoardDecisionPieceGlyph: View {
         }
         .rotationEffect(.degrees(-24))
     }
+}
 
-    private var robberGlyph: some View {
-        ZStack {
-            Circle()
-                .fill(CatanTheme.robber)
-            Circle()
-                .strokeBorder(CatanTheme.cityPennantGold, lineWidth: max(2, size * 0.08))
-            VStack(spacing: -size * 0.04) {
-                Circle()
-                    .fill(Color.white.opacity(0.9))
-                    .frame(width: size * 0.22, height: size * 0.22)
-                Capsule()
-                    .fill(Color.white.opacity(0.9))
-                    .frame(width: size * 0.38, height: size * 0.34)
-            }
+/// The mask and gold rim use the same drawing on a tile or in a player's hand.
+struct RobberPiece: View {
+    nonisolated static var mask: Image { Image("robber-mask") }
+    let size: CGFloat
+
+    var body: some View {
+        Canvas { context, canvas in
+            let frame = CGRect(origin: .zero, size: canvas)
+            let inset = canvas.width * 0.04
+            TileDrawing.drawRobberBadge(in: frame.insetBy(dx: inset, dy: inset), context: context)
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }

@@ -1,6 +1,12 @@
 import Foundation
 import CatanEngine
 
+extension [GameMove] {
+    var cityUpgradeVertices: [VertexID] {
+        compactMap { if case .buildCity(let vertex) = $0 { vertex } else { nil } }
+    }
+}
+
 /// Every spatial choice the player can stage on the board.
 ///
 /// Mandatory intents are reconstructed from `GamePhase`; optional intents are
@@ -186,6 +192,16 @@ struct BoardDecisionCoordinator: Sendable {
         let didSelect = select(target, in: &draft)
         if didSelect { draft.errorMessage = nil; self.draft = draft }
         return didSelect
+    }
+
+    /// A tap on a built settlement may open a city preview directly. Publish
+    /// the draft only if the target is still legal in this exact position.
+    mutating func previewCity(at vertex: VertexID, in context: BoardDecisionContext) -> Bool {
+        guard draft == nil else { return false }
+        var candidate = self
+        guard candidate.begin(.buildCity, with: context), candidate.select(.vertex(vertex)) else { return false }
+        self = candidate
+        return true
     }
 
     mutating func clearSelection() {

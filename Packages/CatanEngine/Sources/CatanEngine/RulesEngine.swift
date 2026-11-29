@@ -42,15 +42,7 @@ public enum RulesEngine {
                     .sorted()
                     .map { .buildSettlement($0) })
             }
-            if canAfford(Building.cityCost, player: player) {
-                moves.append(contentsOf: player.settlements
-                    .filter { Building.canBuildCity($0, for: player.id, in: state) }
-                    .sorted()
-                    .map { .buildCity($0) })
-            }
-            if canAfford(Building.devCardCost, player: player) && !state.devCardDeck.isEmpty {
-                moves.append(.buyDevCard)
-            }
+            moves.append(contentsOf: boardPurchases(for: player.id, in: state))
             moves += developmentCardMoves(for: player, in: state)
             for resource in Resource.allCases {
                 let rate = Trading.bestRate(for: resource, player: player.id, state: state)
@@ -236,6 +228,24 @@ public enum RulesEngine {
         let given = Resource.allCases.reduce(0) { $0 + (offer.give[$1] ?? 0) }
         let wanted = Resource.allCases.reduce(0) { $0 + (offer.want[$1] ?? 0) }
         return given <= maxComposedTradeGive && wanted <= maxComposedTradeWant
+    }
+
+    /// Purchases offered directly on a settlement or the development deck.
+    /// The board can query these without enumerating trades or ship voyages
+    /// on every redraw. The full move list uses this same ordered subset.
+    public static func boardPurchases(for seat: PlayerID, in state: GameState) -> [GameMove] {
+        guard state.phase.isMainTurn(of: seat.index),
+              !state.pendingTradeOffers.contains(where: { $0.recipient != nil }) else { return [] }
+        let player = state.players[seat.index]
+        var moves: [GameMove] = []
+        if canAfford(Building.cityCost, player: player) {
+            moves = player.settlements.filter { Building.canBuildCity($0, for: seat, in: state) }
+                .sorted().map { .buildCity($0) }
+        }
+        if canAfford(Building.devCardCost, player: player), !state.devCardDeck.isEmpty {
+            moves.append(.buyDevCard)
+        }
+        return moves
     }
 
     /// The moves `seat` may legally make right now - **when `seat` is the

@@ -4,6 +4,8 @@ import CatanEngine
 /// Flat, saturated colonist.io-style color palette used throughout the board
 /// and (later) HUD: one color per `Resource` (plus desert) and one per seat.
 public enum CatanTheme {
+    static func iconImageName(for resource: Resource) -> String { "resource-\(resource.rawValue)" }
+
     public static func color(for resource: Resource) -> Color {
         switch resource {
         case .brick: return Color(red: 0.80, green: 0.36, blue: 0.20) // terracotta orange

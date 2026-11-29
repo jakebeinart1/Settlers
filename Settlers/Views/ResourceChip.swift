@@ -1,25 +1,12 @@
 import SwiftUI
 import CatanEngine
 
-/// Shared "resource chip" button - a resource-colored rounded square with the
-/// count printed underneath - used by every give/want/discard-style popup so
-/// their rows look and behave the same.
-///
-/// ## Squares, never the painted hex art
-/// Twice now these have been swapped for the gold-rimmed hexagon commodity
-/// art, on the argument that a picture reads
-/// without learning the colour key. Jake has rejected that both times
-/// (2026-10-06: "keep the squares and never revert to the hexes with the
-/// small icons"). The squares match `PlayerHUDView.resourceDot`, the bank
-/// row and the board, so one colour means one resource everywhere in the
-/// game. Spoken names come from `accessibilityText`, not from art. The hex
-/// art itself was deleted from the asset catalog on 2026-10-09 after it
-/// resurfaced a third time in the Build popup, so it cannot come back.
+/// The same painted commodity and spoken name identify a resource across pickers, costs and hands.
 struct ResourceChip: View {
     let resource: Resource
     let count: Int?
     var isEnabled: Bool = true
-    /// A gold ring around the square: this card is actually part of the offer.
+    /// A gold outline marks a card included in the offer.
     var isSelected: Bool = false
     var size: CGFloat = ResourceChip.defaultSize
     let action: () -> Void
@@ -32,7 +19,7 @@ struct ResourceChip: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                ResourceSquare(resource: resource, size: size)
+                ResourceIcon(resource: resource, size: size)
                     .overlay(
                         RoundedRectangle(cornerRadius: 4)
                             .strokeBorder(CatanTheme.chipGold, lineWidth: isSelected ? 3 : 0)
@@ -47,16 +34,13 @@ struct ResourceChip: View {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
-        // Never fade the square itself: a translucent swatch takes on the
-        // panel behind it and stops matching the board's resource colour.
-        // `.plain` dims a disabled label, so this style draws it as-is.
+        // Availability dims the count while the commodity keeps its identifying colour.
         .buttonStyle(UndimmedButtonStyle())
         .accessibilityLabel(Text(accessibilityText))
         .disabled(!isEnabled)
     }
 
-    /// Spoken form - VoiceOver reads the color square as decorative
-    /// otherwise, so the resource name has to come from here.
+    /// VoiceOver gets the resource name and count from the chip label.
     private var accessibilityText: String {
         let name = resource.rawValue.capitalized
         guard let count else { return name }
@@ -100,36 +84,34 @@ struct ResourceSlotRow: View {
     }
 }
 
-/// Draws a button's label as-is when disabled; resource squares must keep
+/// Draws a button's label as-is when disabled; resource icons must keep
 /// their exact colour. Callers dim text themselves.
 struct UndimmedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
-/// The one drawing of "a resource" outside the board: a flat square in
-/// `CatanTheme.color(for:)`. Trade terms, dev-card choices and dev-card
-/// emblems all use this, so a colour reads the same on every screen.
-struct ResourceSquare: View {
+/// Uses the original commodity artwork from the resource-card catalog.
+struct ResourceIcon: View {
     let resource: Resource
     var size: CGFloat = ResourceChip.defaultSize
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.125)
-            .fill(CatanTheme.color(for: resource))
+        Image(decorative: CatanTheme.iconImageName(for: resource))
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
             .frame(width: size, height: size)
-        // No accessibilityHidden: a shape is never an element on its own, and
-        // hiding it inside a `.combine` row made XCUITest find the row twice.
     }
 }
 
-/// Resource words inside a sentence, each with its colour square beside the
-/// name ("3 ■ Wool"). Jake reads resources by colour first (2026-10-06), so
-/// every sentence that names a resource - trades, steals, Monopoly - draws
-/// the square too. An inline glyph, not a view, so it wraps with the text.
+/// Text attachments let a resource and its name wrap together in a trade, theft or card receipt.
 enum ResourceText {
     static func term(_ resource: Resource, count: Int? = nil) -> Text {
-        let square = Text(Image(systemName: "square.fill")).foregroundStyle(CatanTheme.color(for: resource))
-        return Text(count.map { "\($0) " } ?? "") + square + Text(" \(resource.rawValue.capitalized)")
+        let size = CGSize(width: 14, height: 14)
+        let icon = Image(size: size) { context in
+            context.draw(Image(decorative: CatanTheme.iconImageName(for: resource)), in: CGRect(origin: .zero, size: size))
+        }
+        return Text(count.map { "\($0) " } ?? "") + Text(icon) + Text(" \(resource.rawValue.capitalized)")
     }
 
     static func list(_ counts: [Resource: Int], separator: String = ", ") -> Text {

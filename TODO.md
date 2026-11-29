@@ -26,9 +26,6 @@ Updated September 29, 2026, against `main` at `655a733` plus the tournament bran
    The every-bot tournament (2026-09-29) points at the same gap from the other side:
    the strongest Classic ever shipped is `a1ce686`, which could not accept any offer,
    and it rates ~250 above today's Classic.
-4. **How to Play says "the dots under each number"; the board draws no dots.** Reword
-   the two lines (Rules > Your turn, Conquest strength) or draw dots on the tokens -
-   Jake to choose. [Tournament write-up, last section](docs/AI_summaries/2026-09-29-every-bot-tournament.md).
 
 **Measured on 2026-09-29:** spending cards down (the hand-size rule) beats holding them
 by ~2 points (26.3% vs 24.2%, 12,000 games), and today's Expert is the strongest of the 8

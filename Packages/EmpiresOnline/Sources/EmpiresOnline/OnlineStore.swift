@@ -118,6 +118,7 @@ struct StoredOnlineSeat: Codable, Sendable {
 struct StoredOnlineCommand: Codable, Sendable {
     let accountID: UUID
     let command: OnlineCommand
+    var purchasedDevCard: DevCardType?
 }
 
 struct OnlineDecisionScope: Codable, Equatable, Sendable {

@@ -593,6 +593,8 @@ public struct GameView: View {
     }
 
     private var boardArea: some View {
+        let purchases = interactionPriority.winner == .ordinaryActions && !isBlockingOverlayPresented
+            ? RulesEngine.boardPurchases(for: human, in: state) : []
         // Back to overlaying the board's top-left corner (not its own row)
         // - that reclaims the whole row's height for the board. It used to
         // sit in the bottom-left corner specifically, which is where it
@@ -600,13 +602,14 @@ public struct GameView: View {
         // banners below the board; the top-left corner is never where any
         // of that renders, so nothing to collide with up here even though
         // it's overlapping board content.
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             BoardView(
                 state: state,
                 playerIdentity: viewModel.playerIdentity,
                 decision: viewModel.boardDecisionPresentation,
                 onSelectTarget: { _ = viewModel.selectBoardTarget($0) },
                 allowsGameCommands: !isDiscardPresented && !isBlockingOverlayPresented,
+                cityUpgradeVertices: purchases.cityUpgradeVertices,
                 rollHighlightTiles: rollHighlightTiles
             )
             .overlay(alignment: .topLeading) { qaProductionHighlightControl { rollHighlightTiles = $0 } }
@@ -641,7 +644,7 @@ public struct GameView: View {
         // chips).
         .overlay(alignment: .topTrailing) {
             VStack(alignment: .trailing, spacing: 6) {
-                deckCountChip
+                deckCountChip(canBuy: purchases.contains(.buyDevCard), buy: { perform(.buyDevCard) })
                     .background(chipHeightReader)
                 pauseButton
             }

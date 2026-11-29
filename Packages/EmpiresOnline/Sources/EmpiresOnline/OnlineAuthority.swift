@@ -108,12 +108,14 @@ extension OnlineDatabase {
     ) throws -> OnlineMatchView {
         guard let room = rooms[id] else { throw OnlineError.notFound }
         let viewer = try room.seat(for: account)
+        let receipt = acknowledgedCommandID.flatMap { room.receipts[$0] }
         return OnlineMatchView(id: id, code: room.code, configuration: room.configuration,
             seats: room.seatsView(for: account, names: accounts), host: room.hostID == account,
             viewer: viewer, revision: room.revision, lobbyRevision: room.lobbyRevision, gameplay: room.gameplay?.view(for: viewer),
             pending: room.decisions.map(\.action), serverTime: date,
             isMuted: accounts[account]?.mutedRooms.contains(id) == true, status: room.status,
-            acknowledgedCommandID: acknowledgedCommandID)
+            acknowledgedCommandID: acknowledgedCommandID,
+            purchasedDevCard: receipt?.accountID == account ? receipt?.purchasedDevCard : nil)
     }
 
     func games(for account: UUID) -> [OnlineGameSummary] {
@@ -165,15 +167,19 @@ private extension OnlineDatabase {
             guard prior.accountID == account, prior.command == command else { throw OnlineError.conflict }
             return .match(try view(id, for: account, at: date, acknowledgedCommandID: command.id))
         }
-        try room.apply(command, by: seat, at: date)
-        room.receipts[command.id] = StoredOnlineCommand(accountID: account, command: command)
+        let step = try room.apply(command, by: seat, at: date)
+        let card = step.privateEvents.compactMap { event -> DevCardType? in
+            if case .boughtDevCard(let buyer, let card) = event, buyer == seat { return card }
+            return nil
+        }.first
+        room.receipts[command.id] = StoredOnlineCommand(accountID: account, command: command, purchasedDevCard: card)
         setRoom(room, at: date)
         return .match(try view(id, for: account, at: date, acknowledgedCommandID: command.id))
     }
 }
 
 extension StoredOnlineRoom {
-    mutating func apply(_ command: OnlineCommand, by seat: PlayerID, at date: Date) throws {
+    mutating func apply(_ command: OnlineCommand, by seat: PlayerID, at date: Date) throws -> GameSession.Step {
         guard status == .playing, var gameplay else { throw OnlineError.conflict }
         guard let pending = decisions.first(where: { $0.action.seat == seat })?.action else {
             throw OnlineError.forbidden
@@ -183,8 +189,9 @@ extension StoredOnlineRoom {
               pending.id == command.decisionID, pending.deadline.map({ date < $0 }) ?? true else {
             throw OnlineError.conflict
         }
+        let step: GameSession.Step
         do {
-            try gameplay.apply(command.move, by: seat)
+            step = try gameplay.apply(command.move, by: seat)
         } catch OnlineGameplayError.bankStockUnavailable {
             throw OnlineError.bankStockUnavailable
         } catch OnlineGameplayError.recipientCannotSupply {
@@ -193,6 +200,7 @@ extension StoredOnlineRoom {
             throw OnlineError.invalidRequest
         }
         commit(gameplay, at: date)
+        return step
     }
 
     mutating func commit(_ gameplay: OnlineGameplay, at date: Date) {

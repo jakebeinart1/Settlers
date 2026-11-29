@@ -60,7 +60,7 @@ final class HowToPlayFlowTests: XCTestCase {
         goalDetails.tap()
         XCTAssertTrue(goalBody.waitForNonExistence(timeout: 2), "Details should close again")
 
-        // The board prints no pips, so the odds live in a chart under "Your turn".
+        // The chart explains the same odds printed on the board tokens.
         let turnDetails = app.buttons["how-to-play.details.turn"]
         XCTAssertTrue(turnDetails.waitForExistence(timeout: 2))
         turnDetails.tap()

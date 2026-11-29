@@ -12,6 +12,10 @@ final class NewGameMatchSettingsFlowTests: XCTestCase {
         let guest = app.buttons["new-game.seat-kind.1.human"]
         XCTAssertTrue(guest.waitForExistence(timeout: 5))
         guest.tap()
+        let name = app.textFields["new-game.seat-name.1"]
+        name.tap()
+        name.typeText("Mira\n")
+        XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 5))
         let on = app.buttons["new-game.ai-trade-offers.on"]
         let off = app.buttons["new-game.ai-trade-offers.off"]
         reveal(on, in: app)

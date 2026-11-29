@@ -59,6 +59,11 @@ acceptance without moving twice. A reused identifier with different content
 is rejected. Independent discards can commit against the same decision even
 when another player has already responded.
 
+A development-card purchase returns the drawn card in the buyer's command
+receipt. Retrying that command returns its original card, even after later
+purchases. The phone keeps the reveal for that account and match until the
+buyer dismisses it.
+
 Network views contain public board data and only the authenticated seat's
 private hand, hidden points and authorized choices. The service retains the
 deck, random state, opponent hands and undiscovered terrain. Invite codes locate
@@ -68,8 +73,9 @@ The viewer receives bank trade availability for their current actions. The
 authority keeps stock counts and validates the complete trade at submission.
 For player trades, the editor uses public hand sizes to rule out impossible
 quantities. The authority checks the specific cards before recording the
-offer or notifying the recipient. An unavailable offer stays editable on the
-proposer’s phone.
+offer or notifying the recipient. The proposer’s phone restores the rejected
+terms when they reopen the same match and decision, including after a restart.
+Closing the editor or advancing past that decision clears the saved terms.
 
 ## Turn notifications
 

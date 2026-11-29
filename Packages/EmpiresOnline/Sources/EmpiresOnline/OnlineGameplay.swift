@@ -155,10 +155,11 @@ struct OnlineGameplay: Codable, Sendable {
         return offer
     }
 
-    mutating func apply(_ move: GameMove, by seat: PlayerID) throws {
+    @discardableResult
+    mutating func apply(_ move: GameMove, by seat: PlayerID) throws -> GameSession.Step {
         guard actors.contains(seat), roles[seat.index] == .human else { throw OnlineGameplayError.notActing }
         try validate(move, by: seat)
-        try commit(move, by: seat)
+        return try commit(move, by: seat)
     }
 
     /// Codable move payloads can carry arbitrary integers and coordinates.
@@ -231,29 +232,23 @@ struct OnlineGameplay: Codable, Sendable {
         var candidate = session
         candidate.reseedGameplayRandomness(Self.privateSeed())
         let move = try botMove(for: seat, in: &candidate)
-        _ = try candidate.commit(seat: seat, move: move)
+        _ = try candidate.commitTableMove(move, by: seat)
         publish(candidate, after: move)
     }
 
-    /// Route a policy's normal proposal to one funded seat. If nobody can pay
-    /// the complete price, let the bot choose its next best non-proposal move.
+    /// Convert a normal funded proposal into an online decision for one seat.
     private func botMove(for seat: PlayerID, in candidate: inout GameSession) throws -> GameMove {
-        let original = candidate
         let allowsProposal = allowsAITradeOffers && canProposeTrade(by: seat)
-        guard let decision = candidate.decideNext(allowTradeProposals: allowsProposal), decision.seat == seat else {
+        guard let decision = candidate.decideTableMove(allowTradeProposals: allowsProposal), decision.seat == seat else {
             throw OnlineGameplayError.unexpectedBot
         }
         guard case .proposeTrade(let offer) = decision.move else { return decision.move }
         let state = candidate.state
         let others = state.players.map(\.id).filter { $0 != seat }
-        if let recipient = Trading.fundedRecipients(for: offer.want, among: others, in: state).randomElement() {
-            return .proposeTrade(TradeOffer(from: seat, recipient: recipient, give: offer.give, want: offer.want))
-        }
-        candidate = original
-        guard let alternative = candidate.decideNext(allowTradeProposals: false), alternative.seat == seat else {
+        guard let recipient = Trading.fundedRecipients(for: offer.want, among: others, in: state).randomElement() else {
             throw OnlineGameplayError.unexpectedBot
         }
-        return alternative.move
+        return .proposeTrade(TradeOffer(from: seat, recipient: recipient, give: offer.give, want: offer.want))
     }
 
     mutating func replaceWithBot(_ seat: PlayerID) throws {
@@ -303,17 +298,20 @@ struct OnlineGameplay: Codable, Sendable {
         return .discard(amounts)
     }
 
-    private mutating func commit(_ move: GameMove, by seat: PlayerID) throws {
+    @discardableResult
+    private mutating func commit(_ move: GameMove, by seat: PlayerID) throws -> GameSession.Step {
         var candidate = session
         candidate.reseedGameplayRandomness(Self.privateSeed())
+        let step: GameSession.Step
         do {
-            try candidate.applyExternal(move, by: seat)
+            step = try candidate.applyExternal(move, by: seat)
         } catch MoveError.bankCannotSupply {
             throw OnlineGameplayError.bankStockUnavailable
         } catch is MoveError {
             throw OnlineGameplayError.illegalMove
         }
         publish(candidate, after: move)
+        return step
     }
 
     private mutating func publish(_ candidate: GameSession, after move: GameMove) {

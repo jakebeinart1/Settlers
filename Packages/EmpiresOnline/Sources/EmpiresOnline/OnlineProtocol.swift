@@ -156,6 +156,8 @@ public struct OnlineMatchView: Codable, Sendable, Identifiable {
     public let isMuted: Bool
     public let status: OnlineMatchStatus
     public let acknowledgedCommandID: UUID?
+    /// Present on the buyer's acknowledged purchase only, including retries.
+    public internal(set) var purchasedDevCard: DevCardType?
 }
 
 public struct OnlinePendingAction: Codable, Sendable, Identifiable {

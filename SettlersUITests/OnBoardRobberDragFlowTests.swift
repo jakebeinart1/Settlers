@@ -9,7 +9,10 @@ final class OnBoardRobberDragFlowTests: XCTestCase {
         let destination = app.buttons[BoardDecisionUITestID.mandatoryRobberVictimTile]
         let origin = app.otherElements[BoardDecisionUITestID.robberOrigin]
         let before = origin.frame
+        XCTAssertTrue(destination.label.contains("number 5, 4 chances in 36"))
+        capture(app, "Rolled seven — desert robber and production dots")
         dragOrigin(to: destination, in: app)
+        capture(app, "Robber preview — mask beside the five and its four dots")
         XCTAssertFalse(app.buttons[BoardDecisionUITestID.confirm].isEnabled)
         XCTAssertFalse(app.buttons[BoardDecisionUITestID.cancel].exists)
         victims(in: app).firstMatch.tap()
@@ -26,6 +29,7 @@ final class OnBoardRobberDragFlowTests: XCTestCase {
         victims(in: app).firstMatch.tap()
         app.buttons[BoardDecisionUITestID.confirm].tap()
         XCTAssertTrue(app.otherElements[BoardDecisionUITestID.dock].waitForNonExistence(timeout: 3))
+        capture(app, "Confirmed robbery — blocked numbered hex")
     }
 
     func testKnightOriginDragCanCancelAndPlayTheSameCardAgain() {
@@ -85,6 +89,13 @@ final class OnBoardRobberDragFlowTests: XCTestCase {
         another.tap()
         XCTAssertEqual(another.value as? String, "Selected destination")
         XCTAssertEqual(tile.value as? String, "Available destination")
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func launch(_ flag: String, modifiers: [String] = []) -> XCUIApplication {

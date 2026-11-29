@@ -20,6 +20,8 @@ public struct BoardView: View {
     /// the accessibility tree. Non-mutating camera gestures can remain on the
     /// board container independently when the board gains them.
     public let allowsGameCommands: Bool
+    /// Only the active seat's affordable city moves. Empty on inspection and replay boards.
+    public let cityUpgradeVertices: [VertexID]
     /// Tiles matching the most recent dice roll, briefly outlined right
     /// after a roll - purely a visual cue for where production came from,
     /// distinct from a board decision's legal robber destinations. Both can
@@ -75,6 +77,7 @@ public struct BoardView: View {
         decision: BoardDecisionPresentation?,
         onSelectTarget: @escaping (BoardTarget) -> Void,
         allowsGameCommands: Bool = true,
+        cityUpgradeVertices: [VertexID] = [],
         rollHighlightTiles: Set<HexCoordinate> = [],
         animatesStateChanges: Bool = true
     ) {
@@ -83,6 +86,7 @@ public struct BoardView: View {
         self.decision = decision
         self.onSelectTarget = onSelectTarget
         self.allowsGameCommands = allowsGameCommands
+        self.cityUpgradeVertices = cityUpgradeVertices
         self.rollHighlightTiles = rollHighlightTiles
         self.animatesStateChanges = animatesStateChanges
         board = state.mode == .naval ? Naval.visibleBoard(in: state) : state.board
@@ -163,6 +167,8 @@ public struct BoardView: View {
                         geometry: geometry,
                         onSelectTarget: onSelectTarget
                     )
+                } else if allowsGameCommands {
+                    cityUpgradeTargets(geometry: geometry)
                 }
 
                 roadViews(geometry: geometry)
@@ -416,16 +422,9 @@ public struct BoardView: View {
     private func drawCanonicalRobber(geometry: HexGeometry, in context: GraphicsContext) {
         let number = board.tiles.first { $0.coordinate == board.robberTile }?.numberToken
         let isDraggingRobber = boardDrag?.origin == .robber && boardDrag?.isCancelled == false && boardDragLocation != nil
-        if decision?.intent.isRobber == true, decision?.selectedTile != nil || isDraggingRobber {
-            TileDrawing.drawRobberOrigin(
-                at: board.robberTile,
-                number: number,
-                geometry: geometry,
-                in: context
-            )
-        } else {
-            TileDrawing.drawRobber(at: board.robberTile, number: number, geometry: geometry, in: context)
-        }
+        let lifted = decision?.intent.isRobber == true && (decision?.selectedTile != nil || isDraggingRobber)
+        TileDrawing.drawRobber(at: board.robberTile, number: number, position: lifted ? .origin : .committed,
+                               garrison: garrisonMark(at: board.robberTile), geometry: geometry, in: context)
     }
 
     @ViewBuilder
@@ -496,7 +495,8 @@ public struct BoardView: View {
         if decision.intent.isRobber, let tile = decision.selectedTile {
             Canvas { context, _ in
                 let number = board.tiles.first { $0.coordinate == tile }?.numberToken
-                TileDrawing.drawRobberPreview(at: tile, number: number, geometry: geometry, in: context)
+                TileDrawing.drawRobber(at: tile, number: number, position: .preview,
+                                       garrison: garrisonMark(at: tile), geometry: geometry, in: context)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -542,6 +542,25 @@ public struct BoardView: View {
     }
 
     // MARK: - Pieces
+
+    private func cityUpgradeTargets(geometry: HexGeometry) -> some View {
+        ForEach(cityUpgradeVertices, id: \.self) { vertex in
+            VertexTapTarget(
+                position: geometry.vertexPosition(vertex, board: board),
+                accessibilityIdentifier: AccessibilityID.Board.vertex(vertex),
+                accessibilityLabel: "Upgrade settlement to city",
+                accessibilityValue: "3 ore and 2 grain",
+                accessibilityHint: "Previews the upgrade for confirmation.",
+                onTap: { onSelectTarget(.vertex(vertex)) },
+                onTapAtPoint: { point in
+                    if let tapped = BoardDropTargetResolver.nearestCity(to: point, among: cityUpgradeVertices,
+                                                                        board: board, geometry: geometry) {
+                        onSelectTarget(.vertex(tapped))
+                    }
+                }
+            )
+        }
+    }
 
     @ViewBuilder
     private func buildingViews(geometry: HexGeometry, ownership: Ownership) -> some View {

@@ -327,11 +327,13 @@ struct OnlineRoomForm: View {
                     }
                 }
             }
-            OnlinePicker(title: "AI Trade Offers", selection: $allowsAITradeOffers) {
-                Text("On").tag(true)
-                Text("Off").tag(false)
-            }
-            .accessibilityIdentifier("online.ai-trade-offers")
+            Toggle("Allow AI trade offers", isOn: $allowsAITradeOffers)
+                .font(.subheadline.weight(.semibold))
+                .tint(SettingsChrome.ornamentGold)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .background(PaintedChromeBackground(fill: .color(SettingsChrome.plaqueFill), cornerRadius: 8))
+                .accessibilityIdentifier("online.ai-trade-offers")
             Text("Computer players can always answer your offers.")
                 .font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
         }

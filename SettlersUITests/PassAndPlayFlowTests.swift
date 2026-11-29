@@ -167,11 +167,7 @@ final class PassAndPlayFlowTests: XCTestCase {
     func testGuestsActualWinningCityShowsANamedUnratedResult() throws {
         let app = launchFixture("-qaPassAndPlayWin")
         claim("Player 2", in: app)
-        app.buttons["Build"].tap()
-        let city = app.buttons["build.city"]
-        XCTAssertTrue(city.waitForExistence(timeout: timeout) && city.isEnabled)
-        city.tap()
-        try place(settlementPrefix, in: app)
+        try place(settlementPrefix, in: app, capture: "Tap a settlement to preview its city upgrade")
 
         let winner = app.staticTexts["game-over.cutscene.winner"]
         XCTAssertTrue(winner.waitForExistence(timeout: 20))
@@ -200,7 +196,7 @@ final class PassAndPlayFlowTests: XCTestCase {
         composeDirectedTrade(in: app, askingGrain: 1)
         let send = app.buttons["Send offer"]
         XCTAssertTrue(send.isEnabled)
-        XCTAssertTrue(app.staticTexts["trade.feedback"].label.contains("Player 2 can accept or decline"))
+        XCTAssertTrue(app.buttons["trade.recipient"].label.contains("Player 2"))
         retain("Pass & Play – named recipient and directed trade terms", in: app)
         send.tap()
 
@@ -263,8 +259,7 @@ final class PassAndPlayFlowTests: XCTestCase {
     func testPrivateCardReceiptSurvivesColdResumeBehindTheOwnersHandoff() {
         let app = launchFixture("-qaPassAndPlayDevCard")
         claim("Player 2", in: app)
-        app.buttons["Build"].tap()
-        let buy = app.buttons["build.dev-card"]
+        let buy = app.buttons["board.buy-dev-card"]
         XCTAssertTrue(buy.waitForExistence(timeout: timeout) && buy.isEnabled)
         buy.tap()
         let monopoly = app.staticTexts["dev-cards.detail.monopoly"]
@@ -506,12 +501,13 @@ final class PassAndPlayFlowTests: XCTestCase {
         try place(roadPrefix, in: app)
     }
 
-    private func place(_ prefix: String, in app: XCUIApplication) throws {
+    private func place(_ prefix: String, in app: XCUIApplication, capture: String? = nil) throws {
         let available = targets(prefix, in: app)
         XCTAssertTrue(available.firstMatch.waitForExistence(timeout: timeout), "No legal \(prefix) target")
         let target = try XCTUnwrap(available.allElementsBoundByIndex.first(where: \.isHittable), prefix)
         target.tap()
         XCTAssertEqual(target.value as? String, "Selected")
+        if let capture { retain(capture, in: app) }
         confirmBoardDecision(in: app)
     }
 

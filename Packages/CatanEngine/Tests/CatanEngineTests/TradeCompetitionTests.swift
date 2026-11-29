@@ -57,8 +57,8 @@ struct TradeCompetitionTests {
         let step = try session.acceptTrade(offerID: offer.id, by: human)
         #expect(step.actor == human)
         #expect(session.policyRNG == before.policyRNG, "a sole accepter requires no lottery")
-        #expect(session.lastPolicyDecisions.count == 2)
-        #expect(willing.observations.first?.legalMoves == [.respondToTrade(offerID: offer.id, accept: false)])
+        #expect(session.lastPolicyDecisions.map(\.seat) == [PlayerID(index: 2)])
+        #expect(willing.observations.isEmpty)
         try requireExchange(step, offer: offer, before: before.state, after: session.state)
     }
 
@@ -125,6 +125,27 @@ struct TradeCompetitionTests {
         #expect(observed.state.players[human.index].resources.isEmpty)
         #expect(observed.state.players[proposer.index].resources.isEmpty)
         #expect(observed.state == Naval.observationState(session.lastPolicyDecisions[0].observation.state, for: rival))
+    }
+
+    @Test func liveBroadcastRecordsOnlyAResponderWhoCanFundTheWholeBundle() throws {
+        let partial = PlayerID(index: 0), funded = PlayerID(index: 1), proposer = PlayerID(index: 2)
+        var state = position(playerCount: 4, proposer: proposer)
+        state.players[partial.index].resources = [.grain: 1]
+        state.players[funded.index].resources = [.grain: 1, .wool: 1]
+        state.players[3].resources = [.wool: 1]
+        restoreBank(in: &state)
+        let decline = TradeCompetitionPolicy(accepts: false)
+        let policies: [PlayerID: any Policy] = [partial: decline, funded: decline, proposer: decline]
+        var session = GameSession(state: state, policies: policies, policySeed: 7)
+        let offer = TradeOffer(from: proposer, give: [.brick: 1], want: [.grain: 1, .wool: 1])
+
+        _ = try session.commitTableMove(.proposeTrade(offer), by: proposer)
+        #expect(decline.observations.map(\.seat) == [funded])
+        var resumed = try GameSession(checkpoint: session.checkpoint, policies: policies)
+        let next = try resumed.step()
+        let reply = try #require(next)
+        #expect(reply.actor == funded && reply.move == .respondToTrade(offerID: offer.id, accept: false))
+        #expect(resumed.state.pendingTradeOffers.isEmpty)
     }
 
     @Test func humanProposalsAndOrdinaryAutomatedQueueKeepTheirSelectedRecipient() throws {

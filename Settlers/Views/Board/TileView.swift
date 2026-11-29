@@ -69,31 +69,31 @@ enum TileDrawing {
         }
     }
 
-    /// Maritime resource-choice art shares the ordinary production token so
-    /// its number carries the same visual weight and probability language.
-    static func drawProductionToken(_ tile: Tile, geometry: HexGeometry, in context: GraphicsContext) {
-        guard let number = tile.numberToken else { return }
-        drawNumberToken(number, at: geometry.center(of: tile.coordinate),
-                        size: geometry.size, garrison: nil, in: context)
-    }
-
-    private static func drawNumberToken(
-        _ number: Int, at point: CGPoint, size: CGFloat, garrison: GarrisonMark? = nil, in context: GraphicsContext
+    /// The numeral and its dots share one layout on ordinary land, harvest fields,
+    /// the blocked hex and the rulebook illustration. The Conquest badge sits outside it.
+    static func drawNumberToken(
+        _ number: Int, at point: CGPoint, size: CGFloat, garrison: GarrisonMark? = nil,
+        blocked: Bool = false, in context: GraphicsContext
     ) {
-        let radius = size * 0.32
-        let circle = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
-
-        context.drawLayer { layerContext in
-            layerContext.addFilter(.shadow(color: .black.opacity(0.5), radius: radius * 0.18, x: 0, y: radius * 0.14))
-            layerContext.fill(circle, with: .color(CatanTheme.numberTokenBackground))
+        let radius = size * 0.35
+        let token = circle(center: point, radius: radius)
+        context.drawLayer { layer in
+            layer.addFilter(.shadow(color: .black.opacity(0.5), radius: radius * 0.18, x: 0, y: radius * 0.14))
+            layer.fill(token, with: .color(blocked ? CatanTheme.robber : CatanTheme.numberTokenBackground))
         }
-        context.stroke(circle, with: .color(CatanTheme.numberTokenEdge), lineWidth: 1.25)
-
-        let isHot = number == 6 || number == 8
+        context.stroke(token, with: .color(CatanTheme.numberTokenEdge), lineWidth: 1.25)
+        let numberInk = number == 6 || number == 8 ? CatanTheme.hotNumber : CatanTheme.coolNumber
+        let ink: Color = blocked ? .white : numberInk
         let text = Text("\(number)")
-            .font(.system(size: radius * 1.15, weight: .bold, design: .serif))
-            .foregroundColor(isHot ? CatanTheme.hotNumber : CatanTheme.coolNumber)
-        context.draw(context.resolve(text), at: point, anchor: .center)
+            .font(.system(size: radius * 1.17, weight: .bold, design: .serif))
+            .foregroundColor(ink)
+        context.draw(text, at: CGPoint(x: point.x, y: point.y - radius * 0.16))
+        let count = DiceOdds.pips(for: number)
+        for index in 0..<count {
+            let offset = (CGFloat(index) - CGFloat(count - 1) / 2) * radius * 0.30
+            let dot = CGPoint(x: point.x + offset, y: point.y + radius * 0.53)
+            context.fill(circle(center: dot, radius: radius * 0.105), with: .color(ink))
+        }
         if let garrison { drawGarrison(garrison, around: point, tokenRadius: radius, in: context) }
     }
 
@@ -114,7 +114,8 @@ enum TileDrawing {
             context.stroke(ring, with: .color(owner), lineWidth: radius * 0.24)
         }
         let badgeRadius = radius * 0.46
-        let badgeCenter = CGPoint(x: point.x + radius * 0.98, y: point.y + radius * 0.78)
+        // Clear the fifth pip of a 6 or 8 even on the compact board.
+        let badgeCenter = CGPoint(x: point.x + radius * 1.25, y: point.y + radius * 0.90)
         let badge = Path(ellipseIn: CGRect(x: badgeCenter.x - badgeRadius, y: badgeCenter.y - badgeRadius,
                                            width: badgeRadius * 2, height: badgeRadius * 2))
         context.fill(badge, with: .color(garrison.ownerColor ?? Color(white: 0.28)))
@@ -158,107 +159,47 @@ enum TileDrawing {
     /// the ring is a fixed point size and does not shrink with the hex.
     static let vertexRingRadius: CGFloat = 11
 
-    /// Draws the committed robber over `tileCoordinate`, and darkens the tile
-    /// it is sitting on.
-    ///
-    /// ## Why the tile is darkened rather than just marked
-    /// The robber used to be a plain near-black disc with a thin white ring,
-    /// and on a fully painted board that reads as a hole in the artwork rather
-    /// than as a piece - it was reported as "I don't see the robber". A marker
-    /// also only says *where* it is, when the thing a player needs to know is
-    /// *what it does*: that hex produces nothing while the robber sits there.
-    ///
-    /// So the tile gets a scrim and the marker gets a gold rim matching the
-    /// board's other chrome. The scrim carries the meaning at a glance and the
-    /// marker carries the position; the number token is still redrawn on top so
-    /// the hex stays identifiable.
-    static func drawRobber(at tileCoordinate: HexCoordinate, number: Int?, geometry: HexGeometry, in context: GraphicsContext) {
-        drawRobberScrim(at: tileCoordinate, opacity: 0.45, geometry: geometry, in: context)
-        drawRobberDisc(at: tileCoordinate, opacity: 1, isProvisional: false, geometry: geometry, in: context)
-        drawRobberNumber(number, at: tileCoordinate, geometry: geometry, in: context)
+    enum RobberPosition { case committed, origin, preview }
+
+    /// Keep the mask clear of the number, its odds, and the Conquest strength
+    /// on the opposite side. A desert has room for the larger centered piece.
+    static func robberBadgeFrame(at coordinate: HexCoordinate, number: Int?, geometry: HexGeometry) -> CGRect {
+        let center = geometry.center(of: coordinate)
+        let radius = geometry.size * (number == nil ? 0.34 : 0.265)
+        let x = center.x - (number == nil ? 0 : geometry.size * 0.50)
+        return CGRect(x: x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
     }
 
-    /// Replaces the committed robber with a hollow departure marker while the
-    /// physical piece sits in the drag cradle. The tile remains darkened because
-    /// it is still canonically blocked until confirmation succeeds.
-    static func drawRobberOrigin(
-        at tileCoordinate: HexCoordinate,
-        number: Int?,
-        geometry: HexGeometry,
-        in context: GraphicsContext
-    ) {
-        drawRobberScrim(at: tileCoordinate, opacity: 0.34, geometry: geometry, in: context)
-        let center = geometry.center(of: tileCoordinate)
-        let radius = geometry.size * 0.34
-        let disc = circle(center: center, radius: radius)
-        context.stroke(
-            disc,
-            with: .color(CatanTheme.cityPennantGold.opacity(0.96)),
-            style: StrokeStyle(lineWidth: geometry.size * 0.07, dash: [5, 3])
-        )
-        context.stroke(
-            circle(center: center, radius: radius * 0.58),
-            with: .color(CatanTheme.robber.opacity(0.92)),
-            lineWidth: geometry.size * 0.06
-        )
-        drawRobberNumber(number, at: tileCoordinate, geometry: geometry, in: context)
+    static func drawRobber(at coordinate: HexCoordinate, number: Int?, position: RobberPosition = .committed,
+                           garrison: GarrisonMark? = nil, geometry: HexGeometry, in context: GraphicsContext) {
+        let opacity = switch position {
+        case .committed: 0.45
+        case .origin: 0.34
+        case .preview: 0.27
+        }
+        context.fill(hexPath(for: coordinate, geometry: geometry, scale: 0.97), with: .color(.black.opacity(opacity)))
+        if let number {
+            drawNumberToken(number, at: geometry.center(of: coordinate), size: geometry.size,
+                            garrison: garrison, blocked: true, in: context)
+        }
+        let frame = robberBadgeFrame(at: coordinate, number: number, geometry: geometry)
+        drawRobberBadge(in: frame, position: position, context: context)
     }
 
-    /// Draws a translucent robber at a proposed destination. The dashed gold
-    /// rim is the same provisional cue used by building previews; no canonical
-    /// board value has changed when this is visible.
-    static func drawRobberPreview(
-        at tileCoordinate: HexCoordinate,
-        number: Int?,
-        geometry: HexGeometry,
-        in context: GraphicsContext
-    ) {
-        drawRobberScrim(at: tileCoordinate, opacity: 0.27, geometry: geometry, in: context)
-        drawRobberDisc(at: tileCoordinate, opacity: 0.68, isProvisional: true, geometry: geometry, in: context)
-        drawRobberNumber(number, at: tileCoordinate, geometry: geometry, in: context)
-    }
-
-    private static func drawRobberScrim(
-        at tileCoordinate: HexCoordinate,
-        opacity: Double,
-        geometry: HexGeometry,
-        in context: GraphicsContext
-    ) {
-        let scrim = hexPath(for: tileCoordinate, geometry: geometry, scale: 0.97)
-        context.fill(scrim, with: .color(.black.opacity(opacity)))
-    }
-
-    private static func drawRobberDisc(
-        at tileCoordinate: HexCoordinate,
-        opacity: Double,
-        isProvisional: Bool,
-        geometry: HexGeometry,
-        in context: GraphicsContext
-    ) {
-        let center = geometry.center(of: tileCoordinate)
-        let disc = circle(center: center, radius: geometry.size * 0.32)
-        context.fill(disc, with: .color(CatanTheme.robber.opacity(opacity)))
-        context.stroke(
-            disc,
-            with: .color(CatanTheme.cityPennantGold.opacity(isProvisional ? 0.82 : 1)),
-            style: StrokeStyle(
-                lineWidth: geometry.size * 0.05,
-                dash: isProvisional ? [5, 3] : []
-            )
-        )
-    }
-
-    private static func drawRobberNumber(
-        _ number: Int?,
-        at tileCoordinate: HexCoordinate,
-        geometry: HexGeometry,
-        in context: GraphicsContext
-    ) {
-        guard let number else { return }
-        let text = Text("\(number)")
-            .font(.system(size: geometry.size * 0.32 * 1.15, weight: .bold, design: .serif))
-            .foregroundColor(.white)
-        context.draw(context.resolve(text), at: geometry.center(of: tileCoordinate), anchor: .center)
+    /// The same masked figure appears on the tile, in both cradles and in the
+    /// theft notice. An empty dashed rim marks where the lifted piece came from.
+    static func drawRobberBadge(in frame: CGRect, position: RobberPosition = .committed, context: GraphicsContext) {
+        let disc = Path(ellipseIn: frame)
+        let width = frame.width
+        if position != .origin {
+            context.fill(disc, with: .color(CatanTheme.robber.opacity(position == .preview ? 0.8 : 1)))
+            var mask = context.resolve(RobberPiece.mask)
+            mask.shading = .color(.white)
+            context.draw(mask, in: frame.insetBy(dx: width * 0.14, dy: width * 0.14))
+        }
+        let dash = position == .committed ? [] : [width * 0.20, width * 0.13]
+        context.stroke(disc, with: .color(CatanTheme.cityPennantGold),
+                       style: StrokeStyle(lineWidth: width * 0.075, dash: dash))
     }
 
     private static func circle(center: CGPoint, radius: CGFloat) -> Path {
@@ -467,7 +408,8 @@ struct VertexTapTarget: View {
     let accessibilityHint: String
     let onTap: () -> Void
 
-    private let touchDiameter: CGFloat = 44
+    var onTapAtPoint: ((CGPoint) -> Void)?
+    nonisolated static let touchDiameter: CGFloat = 44
 
     /// Smaller than `touchDiameter` on purpose - the yellow glow ring
     /// (shown for every legal placement, most noticeably setup's two
@@ -517,12 +459,14 @@ struct VertexTapTarget: View {
             }
             Circle()
                 .fill(Color.white.opacity(0.001))
-                .frame(width: touchDiameter, height: touchDiameter)
+                .frame(width: Self.touchDiameter, height: Self.touchDiameter)
         }
         .position(position)
         .allowsHitTesting(isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
-        .onTapGesture(perform: onTap)
+        .gesture(SpatialTapGesture(coordinateSpace: .named(BoardDecisionCoordinateSpace.name)).onEnded { value in
+            if let onTapAtPoint { onTapAtPoint(value.location) } else { onTap() }
+        })
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityLabel(accessibilityLabel)
@@ -530,6 +474,7 @@ struct VertexTapTarget: View {
         .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction(.default) { onTap() }
         .disabled(!isEnabled)
     }
 }
