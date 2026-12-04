@@ -8,8 +8,12 @@ import SwiftUI
 /// Pieces are shown as Rome's, the default civilization, rather than the
 /// player's own: this screen opens from the menu, before any game has chosen.
 ///
-/// Resources, landmarks, number tokens and the robber reuse the gameplay
-/// renderers so the walkthrough stays current when the board art changes.
+/// Every element is drawn with the game's own tokens, not a lookalike (Jake,
+/// 2026-09-29: "use the exact theming from the game"): resources are the flat
+/// rounded swatches of the HUD and Build popup (the painted resource-card art
+/// appears nowhere in play), dice are `GameView.DieFaceView`, number tokens,
+/// robber and roads use the board's `CatanTheme` colors and outlines, and
+/// development cards use `DevCardStyle` as the hand tiles do.
 struct HowToPlayIllustration: View {
     let kind: HowToPlayContent.Illustration
 
@@ -19,8 +23,8 @@ struct HowToPlayIllustration: View {
     var body: some View {
         switch kind {
         case .terrain: terrain
-        case .settlement: piece(isCity: false, size: 110)
-        case .city: piece(isCity: true, size: 130)
+        case .settlement: piece("settlement", height: 110)
+        case .city: piece("city", height: 130)
         case .road: road
         case .dice: dice
         case .robber: robber
@@ -36,7 +40,7 @@ struct HowToPlayIllustration: View {
                 VStack(spacing: 6) {
                     HexTile(imageName: CatanTheme.textureImageName(for: .resource(resource)))
                         .frame(width: 56, height: 64)
-                    ResourceIcon(resource: resource, size: 24)
+                    ResourceSwatch(resource: resource, size: 24)
                     Text(resource.rawValue.capitalized)
                         .font(.system(size: 11, weight: .semibold, design: .serif))
                 }
@@ -44,14 +48,16 @@ struct HowToPlayIllustration: View {
         }
     }
 
-    private func piece(isCity: Bool, size: CGFloat) -> some View {
-        CivilizationBadge(civilization: Self.showcaseCivilization, isCity: isCity, size: size)
+    private func piece(_ name: String, height: CGFloat) -> some View {
+        Image(Self.showcaseCivilization.paintedPieceImageName(isCity: name == "city") ?? "")
+            .resizable().scaledToFit()
+            .frame(height: height)
             .shadow(color: .black.opacity(0.5), radius: 6, y: 3)
     }
 
     private var road: some View {
         HStack(spacing: -6) {
-            piece(isCity: false, size: 60)
+            piece("settlement", height: 60)
             // The board's road: the civilization's accent over a near-black
             // border (`BoardView.roadViews`), in the same civilization as the
             // settlement beside it.
@@ -75,24 +81,34 @@ struct HowToPlayIllustration: View {
             Text("=")
                 .font(.system(size: 40, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.6))
-            Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                TileDrawing.drawNumberToken(8, at: center, size: 80, in: context)
-            }
-            .frame(width: 64, height: 64)
+            numberToken(8)
         }
     }
 
+    /// The board's number token (`TileDrawing.drawNumberToken`).
+    private func numberToken(_ number: Int) -> some View {
+        Text("\(number)")
+            .font(.system(size: 34, weight: .bold, design: .serif))
+            .foregroundStyle(number == 6 || number == 8 ? CatanTheme.hotNumber : CatanTheme.coolNumber)
+            .frame(width: 60, height: 60)
+            .background(Circle().fill(CatanTheme.numberTokenBackground).shadow(color: .black.opacity(0.5), radius: 4, y: 3))
+            .overlay(Circle().stroke(CatanTheme.numberTokenEdge, lineWidth: 1.25))
+    }
+
     private var robber: some View {
+        // The board's robber (`TileDrawing.drawRobber`): a scrim over the
+        // hex, a dark disc with a pennant-gold rim, the hex's number in white.
         ZStack {
-            Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let geometry = HexGeometry(origin: center, size: size.height / 2)
-                let tile = Tile(coordinate: HexCoordinate(q: 0, r: 0), kind: .resource(.grain), numberToken: 9)
-                TileDrawing.drawTile(tile, geometry: geometry, in: context)
-                TileDrawing.drawRobber(at: tile.coordinate, number: tile.numberToken, geometry: geometry, in: context)
-            }
-            .frame(width: 120, height: 138)
+            HexTile(imageName: CatanTheme.textureImageName(for: .resource(.grain)))
+                .frame(width: 120, height: 138)
+                .overlay(HexagonShape().fill(Color.black.opacity(0.45)))
+            Circle()
+                .fill(CatanTheme.robber)
+                .overlay(Circle().stroke(CatanTheme.cityPennantGold, lineWidth: 3))
+                .frame(width: 48, height: 48)
+            Text("9")
+                .font(.system(size: 22, weight: .bold, design: .serif))
+                .foregroundStyle(.white)
             HStack(spacing: 4) {
                 GameView.DieFaceView(value: 3, size: 30)
                 GameView.DieFaceView(value: 4, size: 30)
@@ -133,12 +149,12 @@ struct HowToPlayIllustration: View {
     private var trade: some View {
         HStack(spacing: 14) {
             HStack(spacing: 8) {
-                ForEach(0..<4, id: \.self) { _ in ResourceIcon(resource: .wool, size: 44) }
+                ForEach(0..<4, id: \.self) { _ in ResourceSwatch(resource: .wool, size: 44) }
             }
             Image(systemName: "arrow.right")
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Self.gold)
-            ResourceIcon(resource: .ore, size: 44)
+            ResourceSwatch(resource: .ore, size: 44)
         }
     }
 
@@ -173,8 +189,22 @@ private struct HexTile: View {
     }
 }
 
+/// A resource as play shows it: the flat rounded swatch of the HUD hand row
+/// and the Build popup's cost chips, not the painted card art.
+struct ResourceSwatch: View {
+    let resource: Resource
+    let size: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.17)
+            .fill(CatanTheme.color(for: resource))
+            .frame(width: size, height: size)
+    }
+}
+
 /// How often each total of two dice comes up: a bar per total, its height the
-/// number of the 36 combinations that roll it, matching the dots on the tokens.
+/// number of the 36 combinations that roll it. The board prints no pips, so
+/// this is where a player sees why a 6 or 8 is worth more than a 2 or 12.
 /// Bars take the board token's colours (6 and 8 red, the rest dark); 7 is the
 /// robber's and pays nobody, so it is drawn as the robber's dark disc.
 struct RollOddsChart: View {

@@ -273,7 +273,7 @@ struct OnlineMoveEditorView: View {
                             set: { counts.wrappedValue[resource] = $0 })
         return Stepper(value: value, in: 0 ... max(maximum, value.wrappedValue)) {
             HStack(spacing: 6) {
-                ResourceIcon(resource: resource, size: 24)
+                ResourceSquare(resource: resource, size: 24)
                 Text("\(resource.rawValue.capitalized) · \(value.wrappedValue)").monospacedDigit()
             }
         }
@@ -320,7 +320,7 @@ struct OnlineMoveEditorView: View {
             HStack(spacing: 2) {
                 // Plenty can collect two of the same card. Each slot gets its own icon.
                 ForEach(resources.indices, id: \.self) { index in
-                    ResourceIcon(resource: resources[index], size: 24)
+                    ResourceSquare(resource: resources[index], size: 24)
                 }
             }
             .accessibilityHidden(true)

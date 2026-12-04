@@ -59,8 +59,7 @@ struct OnlineMatchBoard: View {
     private var board: some View {
         BoardView(state: state, playerIdentity: identity,
                   decision: canAct ? decision : nil,
-                  onSelectTarget: select, allowsGameCommands: canAct,
-                  cityUpgradeVertices: moves.cityUpgradeVertices)
+                  onSelectTarget: select, allowsGameCommands: canAct)
             .clipped()
     }
 
@@ -196,10 +195,6 @@ struct OnlineMatchBoard: View {
 
     private func select(_ target: BoardTarget) {
         guard canAct else { return }
-        if case .vertex(let vertex) = target, coordinator.presentation == nil {
-            _ = coordinator.previewCity(at: vertex, in: context)
-            return
-        }
         if case .ship = target, coordinator.presentation == nil { begin(.sailShip) }
         _ = coordinator.select(target)
     }
@@ -382,7 +377,7 @@ private struct OnlineHandView: View {
     private var resourceLabels: some View {
         ForEach(Resource.allCases, id: \.self) { resource in
             HStack(spacing: 3) {
-                ResourceIcon(resource: resource, size: 19)
+                ResourceSquare(resource: resource, size: 19)
                 Text("\(gameplay.resources[resource, default: 0])").font(.caption.monospacedDigit())
             }
             .accessibilityElement(children: .ignore)

@@ -69,13 +69,9 @@ struct BoardGestureRouter {
             if bounds.contains(point) { return .cradle }
         }
         guard canDragRobber(state: state, decision: decision, allowsGameCommands: allowsGameCommands) else { return .camera }
-        let coordinate = state.board.robberTile
+        // drawRobberOrigin's ring reaches 0.34 + half its 0.07 stroke.
         let radius = max(Layout.minimumOriginRadius, geometry.size * Layout.originRadiusFactor)
-        if distance(point, geometry.center(of: coordinate)) <= radius { return .robber }
-        let number = state.board.tiles.first { $0.coordinate == coordinate }?.numberToken
-        let mask = TileDrawing.robberBadgeFrame(at: coordinate, number: number, geometry: geometry)
-        let maskCenter = CGPoint(x: mask.midX, y: mask.midY)
-        return distance(point, maskCenter) <= mask.width * 0.54 ? .robber : .camera
+        return distance(point, geometry.center(of: state.board.robberTile)) <= radius ? .robber : .camera
     }
 
     private static func canDragRobber(state: GameState, decision: BoardDecisionPresentation?,

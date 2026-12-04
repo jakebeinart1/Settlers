@@ -45,7 +45,6 @@ struct TradeReceiptView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trade.receipt")
     }
 
@@ -54,10 +53,11 @@ struct TradeReceiptView: View {
             Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(Resource.allCases.filter { counts[$0, default: 0] > 0 }, id: \.self) { resource in
                 HStack(spacing: 8) {
-                    ResourceIcon(resource: resource, size: 20)
+                    ResourceSquare(resource: resource, size: 20)
                     Text("\(counts[resource, default: 0]) \(resource.rawValue.capitalized)")
                         .font(.subheadline.bold())
                 }
+                .accessibilityElement(children: .combine)
             }
         }
     }

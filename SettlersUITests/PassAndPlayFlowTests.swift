@@ -167,7 +167,11 @@ final class PassAndPlayFlowTests: XCTestCase {
     func testGuestsActualWinningCityShowsANamedUnratedResult() throws {
         let app = launchFixture("-qaPassAndPlayWin")
         claim("Player 2", in: app)
-        try place(settlementPrefix, in: app, capture: "Tap a settlement to preview its city upgrade")
+        app.buttons["Build"].tap()
+        let city = app.buttons["build.city"]
+        XCTAssertTrue(city.waitForExistence(timeout: timeout) && city.isEnabled)
+        city.tap()
+        try place(settlementPrefix, in: app)
 
         let winner = app.staticTexts["game-over.cutscene.winner"]
         XCTAssertTrue(winner.waitForExistence(timeout: 20))
@@ -259,7 +263,10 @@ final class PassAndPlayFlowTests: XCTestCase {
     func testPrivateCardReceiptSurvivesColdResumeBehindTheOwnersHandoff() {
         let app = launchFixture("-qaPassAndPlayDevCard")
         claim("Player 2", in: app)
-        let buy = app.buttons["board.buy-dev-card"]
+        let build = app.buttons["Build"]
+        XCTAssertTrue(build.waitForExistence(timeout: timeout) && build.isEnabled)
+        build.tap()
+        let buy = app.buttons["build.dev-card"]
         XCTAssertTrue(buy.waitForExistence(timeout: timeout) && buy.isEnabled)
         buy.tap()
         let monopoly = app.staticTexts["dev-cards.detail.monopoly"]

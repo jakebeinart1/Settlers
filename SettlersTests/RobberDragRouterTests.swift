@@ -70,16 +70,6 @@ struct RobberDragRouterTests {
         }
     }
 
-    @Test func liftedMaskOnANumberedHexCanBeGrabbedAtHighZoom() throws {
-        let (state, decision) = try fixture(.robberAfterSeven)
-        let geometry = HexGeometry(origin: CGPoint(x: 201, y: 150), size: 80)
-        let number = try #require(state.board.tiles.first { $0.coordinate == state.board.robberTile }?.numberToken)
-        let badge = TileDrawing.robberBadgeFrame(at: state.board.robberTile, number: number, geometry: geometry)
-        let maskCenter = CGPoint(x: badge.midX, y: badge.midY)
-        #expect(geometry.origin.x - maskCenter.x > 30)
-        #expect(router(at: maskCenter, state: state, decision: decision, geometry: geometry).origin == .robber)
-    }
-
     @Test func invalidReleasePreservesSelectionAndNeverBecomesAPan() throws {
         let (state, decision) = try fixture(.robberAfterSeven)
         let geometry = HexGeometry(origin: CGPoint(x: 201, y: 150), size: 32)

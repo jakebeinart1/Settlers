@@ -90,17 +90,17 @@ struct GameplayFeedback: Identifiable, Equatable {
         pointChanges.keys.sorted().map { "\(name($0)) \(Self.signed(pointChanges[$0]!)) VP" }.joined(separator: ", ")
     }
 
-    var icon: Image {
+    var symbol: String {
         switch kind {
-        case .card: Image(systemName: "rectangle.stack.fill")
-        case .longestRoad: Image(systemName: "road.lanes")
-        case .largestArmy: Image(systemName: "shield.fill")
-        case .points: Image(systemName: "star.fill")
-        case .robbed: RobberPiece.mask
-        case .launched, .captured: Image(systemName: "sailboat.fill")
-        case .colony: Image(systemName: "flag.fill")
-        case .harvest: Image(systemName: "sun.max.fill")
-        case .traded: Image(systemName: "arrow.left.arrow.right")
+        case .card: "rectangle.stack.fill"
+        case .longestRoad: "road.lanes"
+        case .largestArmy: "shield.fill"
+        case .points: "star.fill"
+        case .robbed: "hand.raised.fill"
+        case .launched, .captured: "sailboat.fill"
+        case .colony: "flag.fill"
+        case .harvest: "sun.max.fill"
+        case .traded: "arrow.left.arrow.right"
         }
     }
 

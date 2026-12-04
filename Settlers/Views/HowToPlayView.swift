@@ -292,7 +292,7 @@ private struct CostRow: View {
         HStack(spacing: 14) {
             ForEach(Resource.allCases.filter { cost[$0, default: 0] > 0 }, id: \.self) { resource in
                 HStack(spacing: 5) {
-                    ResourceIcon(resource: resource, size: 22)
+                    ResourceSwatch(resource: resource, size: 22)
                     Text("\(cost[resource, default: 0])")
                         .font(.system(size: 17, weight: .bold, design: .serif))
                         .foregroundStyle(CatanTheme.color(for: resource))

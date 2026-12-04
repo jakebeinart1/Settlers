@@ -113,7 +113,7 @@ struct BuildChoiceRow: View {
     private var costTokens: some View {
         ForEach(presentation.costs) { cost in
             HStack(spacing: 4) {
-                ResourceIcon(resource: cost.resource, size: 18)
+                ResourceSquare(resource: cost.resource, size: 18)
                 Text("\(cost.held)/\(cost.required)")
                     .font(.caption.weight(.semibold)).monospacedDigit()
                 if cost.missing > 0 {

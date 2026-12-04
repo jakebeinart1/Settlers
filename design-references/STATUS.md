@@ -144,7 +144,7 @@ not trust this number without checking it.
 | File(s) | What it is |
 |---|---|
 | `tile-forest.png`, `tile-grain.png`, `tile-pasture.png`, `tile-mountain.png`, `tile-clay.png`, `tile-desert.png` | Board tile textures — a tight single-brushstroke crop of each original painted canvas (see "Aug 21 bugfix/redesign pass" below), not the whole multi-tone canvas |
-| `resource-cards/resource-{brick,lumber,ore,grain,wool}.png` | The original five gold-rimmed commodity icons are back in the asset catalog for hands, costs and resource choices. Trade, robbery and development-card text uses the same art beside each resource name. |
+| `resource-cards/resource-{brick,lumber,ore,grain,wool}.png` | **RETIRED 2026-10-09.** Gold-rimmed hexagon commodity art. Jake rejected it three times in favour of flat colour squares (`ResourceSquare`), so the `resource-*.imageset`s and `CatanTheme.iconImageName` were deleted from the app. Sources kept here only as history; do not wire them back in. |
 | `resource-cards/_contact-sheet-octagonal-variant.png` | An alternative treatment of the same five as octagonal plaques, supplied alongside. **Not wired in** — kept because the octagon reads better at large sizes and may suit a future full-card view. |
 | `{civ}-settlement.png` / `-city.png` (all 8 civs) | See "Piece art status" below for the per-civ table |
 | `menu-icon.png` | Pause/menu button |
@@ -177,12 +177,7 @@ layered on. Shape stays recognizable as the original; only the rendering quality
 | Norse | Painted (longhouse) | Painted (longhouse, grander, flattened dragon-head roof finials; redone per feedback) |
 
 `Civilization.paintedPieceImageName(isCity:)` looks up settlement/city independently per civ. All 8
-civilizations now have both tiers painted in this restyled-original approach. The city badge adds a
-gold swallowtail pennant above each painted city, including staged upgrades and the rulebook.
-
-Number tokens show one dot per possible dice combination out of 36. On a blocked hex the
-number and dots turn white on charcoal. The hooded `robber-mask` sits to the left of a
-numbered token or in the center of the desert and also appears on the move and theft surfaces.
+civilizations now have both tiers painted in this restyled-original approach.
 
 **Vector-shape system (`CivilizationPieceShapes.swift`) no longer has any active fallback use** - every
 civ/tier now has real painted art. Not yet deleted; worth a follow-up pass to confirm nothing still

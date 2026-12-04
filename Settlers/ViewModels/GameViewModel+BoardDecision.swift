@@ -20,11 +20,6 @@ extension GameViewModel {
 
     @discardableResult
     public func selectBoardTarget(_ target: BoardTarget) -> Bool {
-        if case .vertex(let vertex) = target, boardDecisionPresentation == nil {
-            guard !needsLocalHandoff, pendingDevCardReveal == nil, pendingDevCardResolution == nil,
-                  pendingShipCapture == nil else { return false }
-            return boardDecisionCoordinator.previewCity(at: vertex, in: boardDecisionContext)
-        }
         if case .ship(let id) = target, boardDecisionPresentation == nil {
             guard state.naval?.ships.contains(where: {
                 $0.id == id && $0.owner == humanPlayer && $0.stepsRemaining > 0

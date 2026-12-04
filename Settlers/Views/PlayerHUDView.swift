@@ -330,7 +330,12 @@ public struct HumanPlayerPanel: View {
         }
     }
 
-    /// Both hand layouts reserve the same slot for a commodity, its count and any production badge.
+    /// One resource's colored square + held count, the count dimmed at 0
+    /// - factored out so both the spread-out (no dev cards) and tight (dev
+    /// cards present) layouts above render identical squares. A rounded
+    /// square rather than a circle - matches the resource swatches in
+    /// `MainMenuView`'s title block, per Jake's ask to keep the same shape
+    /// language on the board's own resource counts instead of a dot.
     private func resourceDot(_ resource: Resource, count: Int, gain: Int) -> some View {
         ZStack(alignment: .bottom) {
             resourceContents(resource, count: count, gain: gain)
@@ -346,7 +351,9 @@ public struct HumanPlayerPanel: View {
 
     private func resourceContents(_ resource: Resource, count: Int, gain: Int) -> some View {
         VStack(spacing: 3) {
-            ResourceIcon(resource: resource, size: 18)
+            RoundedRectangle(cornerRadius: 3)
+                .fill(CatanTheme.color(for: resource))
+                .frame(width: 18, height: 18)
                 .overlay {
                     if gain > 0 {
                         RoundedRectangle(cornerRadius: 3)
@@ -359,7 +366,9 @@ public struct HumanPlayerPanel: View {
                             .offset(y: -7)
                     }
                 }
-            // Only the number dims at zero so the painted resource stays recognizable on every civilization's panel.
+            // Only the number dims at zero. Fading the square let the
+            // panel's civilization colour bleed through it, so brick read
+            // maroon on Britannia's purple and no longer matched the board.
             Text("\(count)")
                 .font(.system(size: 14, weight: .bold, design: .serif))
                 .foregroundStyle(CatanTheme.onWaterText)

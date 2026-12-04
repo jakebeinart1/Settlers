@@ -199,7 +199,10 @@ struct NavalResourceChoiceView: View {
     private func resourceLabelButton(_ resource: Resource, picked: Int, canAdd: Bool) -> some View {
         Button { viewModel.selectForNavalHarvest(resource) } label: {
             HStack(spacing: 8) {
-                ResourceIcon(resource: resource, size: 25)
+                Image(systemName: picked > 0 ? "checkmark.circle.fill" : "circle.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(picked > 0 ? CatanTheme.cityPennantGold : CatanTheme.color(for: resource))
+                    .accessibilityHidden(true)
                 resourceLabel(resource, picked: picked)
             }
             .padding(.vertical, 5)

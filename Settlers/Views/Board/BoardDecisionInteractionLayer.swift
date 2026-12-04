@@ -133,7 +133,18 @@ struct BoardDecisionTargetLayer: View {
     }
 
     private func tileAccessibilityLabel(_ tile: Tile) -> String {
-        let contents = tile.boardAccessibilityDescription
+        let contents: String
+        switch tile.kind {
+        case .resource(let resource):
+            contents = tile.numberToken.map { "\(resource.rawValue), number \($0)" }
+                ?? resource.rawValue
+        case .desert:
+            contents = "desert"
+        case .sea: contents = "sea"
+        case .resourceChoice:
+            contents = tile.numberToken.map { "resource choice, number \($0)" } ?? "resource choice"
+        case .fog: contents = "unexplored territory"
+        }
         if decision.intent == .buildShip { return "Preview ship launch at \(contents)" }
         if decision.intent == .sailShip { return "Preview sailing destination at \(contents)" }
         let source = decision.intent == .knight ? "Knight" : "rolled seven"
@@ -284,15 +295,6 @@ enum BoardDropTargetResolver {
         }) else { return nil }
         let radius = dropRadius(for: nearest.target, geometry: geometry)
         return distance(nearest.point, point) <= radius ? nearest.target : nil
-    }
-
-    /// Full-size touch circles can overlap at World and Vast zoom. Resolve a physical
-    /// touch against the painted settlement centres; VoiceOver uses its focused target.
-    static func nearestCity(to point: CGPoint, among vertices: [VertexID], board: Board, geometry: HexGeometry) -> VertexID? {
-        let candidates = vertices.map { (id: $0, distance: distance(geometry.vertexPosition($0, board: board), point)) }
-        guard let closest = candidates.min(by: { $0.distance < $1.distance }),
-              closest.distance <= VertexTapTarget.touchDiameter / 2 else { return nil }
-        return closest.id
     }
 
     private static func legalTargets(

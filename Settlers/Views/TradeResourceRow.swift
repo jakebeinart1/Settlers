@@ -112,7 +112,7 @@ struct TradeResourceRow: View {
             Group {
                 if wide {
                     HStack {
-                        ResourceIcon(resource: resource, size: 36)
+                        ResourceSquare(resource: resource, size: 36)
                         Text(name).font(.subheadline.bold())
                         Spacer(minLength: 0)
                         if enabled { plus }
@@ -120,7 +120,7 @@ struct TradeResourceRow: View {
                     .padding(.horizontal, 8)
                 } else {
                     VStack(spacing: 2) {
-                        ResourceIcon(resource: resource, size: 34)
+                        ResourceSquare(resource: resource, size: 34)
                             .overlay(alignment: .topTrailing) { if enabled { plus.offset(x: 6) } }
                         Text(name).font(.caption.bold())
                     }
